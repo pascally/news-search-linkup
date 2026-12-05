@@ -4,6 +4,26 @@ from news_search.config import describe_config, load_config
 from news_search.model import FetchLimits
 
 
+def test_default_user_agent_identifies_the_public_owner_profile() -> None:
+    config = load_config({})
+    expected = "news-search/0.1 (+https://github.com/pascally)"
+    assert config.fetch_user_agent == expected
+    assert describe_config(config)["NEWS_FETCH_USER_AGENT"] == expected
+
+
+def test_fetch_user_agent_is_configurable() -> None:
+    value = "review-bot/1.0 (+https://example.test/contact)"
+    config = load_config({"NEWS_FETCH_USER_AGENT": value})
+    assert config.fetch_user_agent == value
+    assert describe_config(config)["NEWS_FETCH_USER_AGENT"] == value
+
+
+@pytest.mark.parametrize("value", ["", " ", " leading", "trailing ", "a\r\nb", "bot/é"])
+def test_invalid_user_agent_explains_the_setting(value: str) -> None:
+    with pytest.raises(ValueError, match="NEWS_FETCH_USER_AGENT"):
+        load_config({"NEWS_FETCH_USER_AGENT": value})
+
+
 def test_fetch_defaults_match_the_accepted_provisional_limits() -> None:
     assert load_config({}).fetch == FetchLimits(
         per_site=2,

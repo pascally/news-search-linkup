@@ -16,6 +16,7 @@ Run once, when the repository is created:
 | Variable | Default | Effect |
 |---|---|---|
 | `NEWS_LOG_LEVEL` | `INFO` | Log detail: `DEBUG`, `INFO`, `WARNING`, `ERROR` or `CRITICAL`. An invalid value makes `news doctor` exit with an error that says how to fix it |
+| `NEWS_FETCH_USER_AGENT` | `news-search/0.1 (+https://github.com/pascally)` | User-Agent header for every request and identity used to select robots rules |
 | `NEWS_FETCH_PER_SITE` | `2` | Maximum active requests to one hostname |
 | `NEWS_FETCH_TOTAL` | `8` | Maximum active requests across all hostnames |
 | `NEWS_FETCH_TIMEOUT_SECONDS` | `10` | Deadline for each complete HTTP request, including connection, headers and body |
@@ -52,6 +53,10 @@ Grafana queries, SQL inspection queries and recovery steps are added here by the
 ## Polite fetching
 
 Step 2's first PR adds a Fetcher library, not a running worker or a new CLI command. `open_fetcher` in `wiring/ingest.py` owns one HTTPX client and returns the Fetcher contract. Reuse that context for the worker lifetime so concurrent articles share site limits, robots rules and cooldowns. Step 3 will provide that worker.
+
+`NEWS_FETCH_USER_AGENT` sets the complete User-Agent header. The default links to the repository owner's public GitHub profile, so publishers can identify the operator without access to this private repository. When running it yourself, set your crawler name and a public contact page that you maintain. Check that the page opens without signing in.
+
+For example, set `NEWS_FETCH_USER_AGENT='my-news-bot/1.0 (+https://your-public-site/contact)'` with your own reachable URL. The value must contain printable ASCII characters on one line, with no leading or trailing whitespace. `news doctor` reports the loaded value or explains how to fix an invalid one. Pass `config.fetch_user_agent` as the `user_agent` keyword to `open_fetcher`. The same value identifies article requests, robots requests and redirect hops, and selects the matching robots rules.
 
 Articles, robots requests and redirect hops all use the same gate. Waiting for site spacing or a cooldown holds no global request slot. An `asyncio.timeout` covers each network request through the final body chunk. Redirect hops each make a new request under the destination's policy.
 

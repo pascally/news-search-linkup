@@ -10,6 +10,7 @@ LOG_LEVELS = ("DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL")
 @dataclass(frozen=True)
 class Config:
     log_level: str
+    fetch_user_agent: str
     fetch: FetchLimits
 
 
@@ -17,6 +18,7 @@ def describe_config(config: Config) -> dict[str, str | int | float]:
     limits = config.fetch
     return {
         "NEWS_LOG_LEVEL": config.log_level,
+        "NEWS_FETCH_USER_AGENT": config.fetch_user_agent,
         "NEWS_FETCH_PER_SITE": limits.per_site,
         "NEWS_FETCH_TOTAL": limits.total,
         "NEWS_FETCH_TIMEOUT_SECONDS": limits.timeout_seconds,
@@ -71,9 +73,23 @@ def load_config(env: Mapping[str, str]) -> Config:
             f"Invalid NEWS_LOG_LEVEL {level!r}. "
             f"Set NEWS_LOG_LEVEL to one of {choices}, or unset it to use INFO."
         )
+    user_agent = env.get(
+        "NEWS_FETCH_USER_AGENT", "news-search/0.1 (+https://github.com/pascally)"
+    )
+    if (
+        not user_agent
+        or user_agent != user_agent.strip()
+        or not user_agent.isascii()
+        or not user_agent.isprintable()
+    ):
+        raise ValueError(
+            "Invalid NEWS_FETCH_USER_AGENT. Set a nonempty printable ASCII header "
+            "without leading or trailing whitespace."
+        )
     defaults = FetchLimits()
     return Config(
         log_level=level,
+        fetch_user_agent=user_agent,
         fetch=FetchLimits(
             per_site=_integer(env, "NEWS_FETCH_PER_SITE", defaults.per_site),
             total=_integer(env, "NEWS_FETCH_TOTAL", defaults.total),

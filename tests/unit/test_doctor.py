@@ -6,7 +6,9 @@ from importlib.metadata import version
 import pytest
 
 
-def run_doctor(level: str | None) -> subprocess.CompletedProcess[str]:
+def run_doctor(
+    level: str | None, *, user_agent: str | None = None
+) -> subprocess.CompletedProcess[str]:
     env = os.environ.copy()
     for name in list(env):
         if name.startswith(("NEWS_FETCH_", "NEWS_ROBOTS_")):
@@ -14,6 +16,8 @@ def run_doctor(level: str | None) -> subprocess.CompletedProcess[str]:
     env.pop("NEWS_LOG_LEVEL", None)
     if level is not None:
         env["NEWS_LOG_LEVEL"] = level
+    if user_agent is not None:
+        env["NEWS_FETCH_USER_AGENT"] = user_agent
     return subprocess.run(
         ["news", "doctor"],
         env=env,
@@ -43,6 +47,7 @@ def test_doctor_reports_loaded_configuration(level: str | None, expected: str) -
         "version": version("news-search"),
         "config": {
             "NEWS_LOG_LEVEL": expected,
+            "NEWS_FETCH_USER_AGENT": "news-search/0.1 (+https://github.com/pascally)",
             "NEWS_FETCH_PER_SITE": 2,
             "NEWS_FETCH_TOTAL": 8,
             "NEWS_FETCH_TIMEOUT_SECONDS": 10,
@@ -54,6 +59,21 @@ def test_doctor_reports_loaded_configuration(level: str | None, expected: str) -
         },
         "services": {},
     }
+
+
+def test_doctor_reports_the_configured_user_agent() -> None:
+    value = "review-bot/1.0 (+https://example.test/contact)"
+    result = run_doctor(None, user_agent=value)
+    assert result.returncode == 0, result.stderr
+    assert json.loads(result.stdout)["config"]["NEWS_FETCH_USER_AGENT"] == value
+
+
+def test_doctor_rejects_an_invalid_user_agent_with_a_remedy() -> None:
+    result = run_doctor(None, user_agent="")
+    assert result.returncode != 0
+    message = json.loads(result.stdout)["error"]
+    assert "NEWS_FETCH_USER_AGENT" in message
+    assert "Set" in message
 
 
 @pytest.mark.parametrize("level", ["INVALID", ""])

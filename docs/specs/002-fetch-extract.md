@@ -10,6 +10,8 @@ Deliver step 2 in two PRs. Merge polite fetching first, then open the extraction
 
 Fetch article pages with an async `httpx` client behind a `Fetcher` protocol. Return the page bytes and final response URL. Parse robots rules with Protego, including RFC 9309's longest-match and wildcard rules. Pin HTTPX and Protego.
 
+Configure the complete User-Agent header through `NEWS_FETCH_USER_AGENT`. Its default contact URL must be a public page. Use the same identity for every request and for robots rule selection.
+
 Bound concurrent requests, request duration, response size and redirects with the settings below. A slow, failing or paused site must not block other sites.
 
 Wrap each complete HTTP request in `asyncio.timeout`. The deadline covers the connection, response headers and full body read. Receiving another chunk does not reset it. Apply this to article and robots requests.
@@ -32,6 +34,7 @@ These are provisional defaults, not measured limits. Expose them as environment 
 
 | Setting | Default |
 |---|---|
+| `NEWS_FETCH_USER_AGENT` | `news-search/0.1 (+https://github.com/pascally)` |
 | `NEWS_FETCH_PER_SITE` | 2 concurrent requests per hostname |
 | `NEWS_FETCH_TOTAL` | 8 concurrent requests in total |
 | `NEWS_FETCH_TIMEOUT_SECONDS` | 10 seconds for the complete HTTP request through `asyncio.timeout` |
@@ -55,7 +58,7 @@ Feed polling, article retries, retry backoff, queues, storage and telemetry setu
 | `uv run --offline --no-sync pytest -q tests/contract/test_fetcher.py` | The HTTP fetcher passes the contract tests with saved responses and an injected HTTP client. Tests cover success, redirects, HTTP errors, unsupported content and the response size limit. The whole-request deadline expires even if body chunks keep arriving within HTTPX's read timeout. No test reaches the network. |
 | `uv run --offline --no-sync pytest -q tests/unit/test_http_fetcher.py` | Requests stay within the configured concurrency limits and minimum spacing. A longer `Crawl-delay` wins. Saved robots responses cover longest-match and wildcard rules, allowed and denied paths, a missing file and a failed request. Tests prove cache reuse and refresh after expiry, with separate rules for each scheme, hostname and port. Redirects obey the destination site's limits and robots rules. |
 | Same fetcher unit tests, with an injected clock | Both 429 and 503 pause all new requests to the affected hostname when `Retry-After` is valid. Tests cover seconds, HTTP dates, past dates, invalid values and the maximum pause. Robots requests and redirect hops also wait. A paused site does not hold up a healthy site or occupy a global request slot while waiting. The failed article is not retried. Tests advance the clock without sleeping. |
-| `uv run --offline --no-sync pytest -q tests/unit/test_config.py` | Fetching and robots limits can be changed through their environment settings. Invalid values fail explicitly. A robots cache lifetime above 24 hours is rejected. |
+| `uv run --offline --no-sync pytest -q tests/unit/test_config.py tests/unit/test_ingest_wiring.py` | Fetching and robots settings can be changed through the environment. The configured User-Agent reaches robots, article and redirect requests and selects the robots rules. Invalid settings fail explicitly. A robots cache lifetime above 24 hours is rejected. |
 | `make check` | Formatting, lint, strict types, offline tests and the decision log check pass. Import checks cover each new folder. |
 
 ### PR 2: Extraction

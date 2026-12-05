@@ -188,6 +188,12 @@ classDiagram
     class FetchLimits {
         <<frozen dataclass>>
     }
+    class Config {
+        <<frozen dataclass>>
+        +str log_level
+        +str fetch_user_agent
+        +FetchLimits fetch
+    }
     class FetchError {
         +str url
         +str reason
@@ -195,12 +201,14 @@ classDiagram
     }
     Fetcher <|.. HttpFetcher
     HttpFetcher --> FetchLimits : receives
+    Config --> FetchLimits : contains
     Fetcher --> FetchedPage : returns
     Fetcher --> FetchError : raises
     style Fetcher fill:#E1F5EE,stroke:#0F6E56
     style HttpFetcher fill:#E1F5EE,stroke:#0F6E56
     style FetchedPage fill:#E1F5EE,stroke:#0F6E56
     style FetchLimits fill:#E1F5EE,stroke:#0F6E56
+    style Config fill:#E1F5EE,stroke:#0F6E56
     style FetchError fill:#E1F5EE,stroke:#0F6E56
 ```
 
@@ -246,7 +254,7 @@ Missing robots files are cached as empty rules. Other robots failures block the 
 
 Robots freshness is checked again after every wait. Cache age starts when the robots response arrives. Parsing and permission checks run through `asyncio.to_thread`, with at most `NEWS_FETCH_TOTAL` jobs at once. Cancelling one waits for its thread to finish before releasing that CPU slot. If rules expire during this work, or required spacing is longer than their remaining lifetime, the fetch fails with a cache reason. It never uses expired permission or refreshes forever.
 
-`wiring/ingest.py` selects the HTTP implementation and owns the client lifetime. Stages can import their own contract and the shared model. Only wiring and tests import implementations. No extraction pipeline or worker is added here.
+`wiring/ingest.py` selects the HTTP implementation and owns the client lifetime. Its caller supplies `config.fetch_user_agent`, which identifies every request and selects robots rules. The default contact URL points to the owner's public profile. Stages can import their own contract and the shared model. Only wiring and tests import implementations. No extraction pipeline or worker is added here.
 
 ## Stages and contracts
 

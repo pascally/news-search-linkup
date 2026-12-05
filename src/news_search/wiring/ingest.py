@@ -13,7 +13,9 @@ from news_search.model import FetchLimits
 
 
 @asynccontextmanager
-async def open_fetcher(limits: FetchLimits, logger: Logger) -> AsyncIterator[Fetcher]:
+async def open_fetcher(
+    limits: FetchLimits, logger: Logger, *, user_agent: str
+) -> AsyncIterator[Fetcher]:
     async with httpx.AsyncClient(
         limits=httpx.Limits(max_connections=limits.total), follow_redirects=False
     ) as client:
@@ -24,5 +26,5 @@ async def open_fetcher(limits: FetchLimits, logger: Logger) -> AsyncIterator[Fet
             utcnow=lambda: datetime.now(UTC),
             sleep=asyncio.sleep,
             logger=logger,
-            user_agent="news-search/0.1 (+https://github.com/pascally/news-search-linkup)",
+            user_agent=user_agent,
         )
