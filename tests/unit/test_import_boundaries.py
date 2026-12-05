@@ -11,7 +11,8 @@ ROOT = Path(__file__).resolve().parents[2] / "src/news_search"
 ALLOWED = {
     "cli": {"cli", "config", "wiring"},
     "collect": {"model", "collect.contract"},
-    "wiring": {"wiring", "collect", "config", "model"},
+    "process": {"model", "process.canonical_url", "process.dedup"},
+    "wiring": {"wiring", "collect", "config", "model", "process"},
 }
 
 
@@ -42,6 +43,15 @@ def test_imports_point_one_way() -> None:
 def test_shared_model_has_no_project_dependencies() -> None:
     for name in imports(ROOT / "model.py"):
         assert not name.startswith("news_search"), f"model.py imports {name}"
+
+
+def test_processing_does_not_depend_on_feed_context() -> None:
+    for source in (ROOT / "process").rglob("*.py"):
+        for name in imports(source):
+            assert name not in {
+                "news_search.model.FeedItem",
+                "news_search.model.Article",
+            }, f"{source} imports {name}"
 
 
 def test_only_wiring_imports_source_implementations() -> None:

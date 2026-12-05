@@ -11,7 +11,7 @@ def run_doctor(
 ) -> subprocess.CompletedProcess[str]:
     env = os.environ.copy()
     for name in list(env):
-        if name.startswith(("NEWS_FETCH_", "NEWS_ROBOTS_")):
+        if name.startswith(("NEWS_FETCH_", "NEWS_ROBOTS_", "NEWS_EXTRACT_")):
             env.pop(name)
     env.pop("NEWS_LOG_LEVEL", None)
     if level is not None:
@@ -47,6 +47,7 @@ def test_doctor_reports_loaded_configuration(level: str | None, expected: str) -
         "version": version("news-search"),
         "config": {
             "NEWS_LOG_LEVEL": expected,
+            "NEWS_EXTRACT_CONCURRENCY": 2,
             "NEWS_FETCH_USER_AGENT": "news-search/0.1 (+https://github.com/pascally)",
             "NEWS_FETCH_PER_SITE": 2,
             "NEWS_FETCH_TOTAL": 8,

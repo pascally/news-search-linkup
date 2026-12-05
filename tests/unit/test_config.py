@@ -4,6 +4,19 @@ from news_search.config import describe_config, load_config
 from news_search.model import FetchLimits
 
 
+def test_extraction_concurrency_is_configurable() -> None:
+    assert load_config({}).extract_concurrency == 2
+    config = load_config({"NEWS_EXTRACT_CONCURRENCY": "3"})
+    assert config.extract_concurrency == 3
+    assert describe_config(config)["NEWS_EXTRACT_CONCURRENCY"] == 3
+
+
+@pytest.mark.parametrize("value", ["", "0", "-1", "1.5", "nan"])
+def test_invalid_extraction_concurrency_fails(value: str) -> None:
+    with pytest.raises(ValueError, match="NEWS_EXTRACT_CONCURRENCY"):
+        load_config({"NEWS_EXTRACT_CONCURRENCY": value})
+
+
 def test_default_user_agent_identifies_the_public_owner_profile() -> None:
     config = load_config({})
     expected = "news-search/0.1 (+https://github.com/pascally)"

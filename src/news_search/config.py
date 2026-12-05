@@ -12,12 +12,14 @@ class Config:
     log_level: str
     fetch_user_agent: str
     fetch: FetchLimits
+    extract_concurrency: int
 
 
 def describe_config(config: Config) -> dict[str, str | int | float]:
     limits = config.fetch
     return {
         "NEWS_LOG_LEVEL": config.log_level,
+        "NEWS_EXTRACT_CONCURRENCY": config.extract_concurrency,
         "NEWS_FETCH_USER_AGENT": config.fetch_user_agent,
         "NEWS_FETCH_PER_SITE": limits.per_site,
         "NEWS_FETCH_TOTAL": limits.total,
@@ -90,6 +92,7 @@ def load_config(env: Mapping[str, str]) -> Config:
     return Config(
         log_level=level,
         fetch_user_agent=user_agent,
+        extract_concurrency=_integer(env, "NEWS_EXTRACT_CONCURRENCY", 2),
         fetch=FetchLimits(
             per_site=_integer(env, "NEWS_FETCH_PER_SITE", defaults.per_site),
             total=_integer(env, "NEWS_FETCH_TOTAL", defaults.total),
