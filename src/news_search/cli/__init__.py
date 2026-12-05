@@ -3,7 +3,7 @@ import json
 import os
 from importlib.metadata import version
 
-from news_search.config import load_config
+from news_search.config import describe_config, load_config
 
 
 def main() -> int:
@@ -24,7 +24,7 @@ def main() -> int:
         json.dumps(
             {
                 "version": version("news-search"),
-                "config": {"NEWS_LOG_LEVEL": config.log_level},
+                "config": describe_config(config),
                 "services": {},
             }
         )

@@ -10,7 +10,8 @@ ROOT = Path(__file__).resolve().parents[2] / "src/news_search"
 # Folder → news_search modules it may import. A folder absent here has no rule yet.
 ALLOWED = {
     "cli": {"cli", "config", "wiring"},
-    "collect": {"model"},
+    "collect": {"model", "collect.contract"},
+    "wiring": {"wiring", "collect", "config", "model"},
 }
 
 
@@ -31,7 +32,11 @@ def test_imports_point_one_way() -> None:
             for name in imports(source):
                 parts = name.split(".")
                 if parts[0] == "news_search" and len(parts) > 1:
-                    assert parts[1] in allowed, f"{source.name} imports {name}"
+                    module = ".".join(parts[1:])
+                    assert any(
+                        module == prefix or module.startswith(prefix + ".")
+                        for prefix in allowed
+                    ), f"{source.name} imports {name}"
 
 
 def test_shared_model_has_no_project_dependencies() -> None:
@@ -44,4 +49,7 @@ def test_only_wiring_imports_source_implementations() -> None:
         if source.relative_to(ROOT).parts[0] == "wiring":
             continue
         for name in imports(source):
-            assert name != "news_search.collect.rss", f"{source} imports {name}"
+            assert name not in {
+                "news_search.collect.rss",
+                "news_search.collect.http_fetcher",
+            }, f"{source} imports {name}"

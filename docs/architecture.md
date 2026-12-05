@@ -167,12 +167,101 @@ sequenceDiagram
 
 The parser keeps usable entries even when the feed has a parsing problem. A response with no usable entries returns an empty tuple. Each parse logs at most one warning. A clean parse logs none. The injected logger uses the application's logging configuration. JSON logs and trace IDs arrive with telemetry in step 3.
 
+## Fetching one article, built in step 2 PR 1
+
+Green types are new in this PR. `FetchedPage` is the HTTP result; `Article` extraction belongs to the next PR. Fetch settings are immutable values parsed at the configuration edge.
+
+```mermaid
+classDiagram
+    class Fetcher {
+        <<Protocol>>
+        +fetch(url) FetchedPage
+    }
+    class HttpFetcher {
+        +fetch(url) FetchedPage
+    }
+    class FetchedPage {
+        <<frozen dataclass>>
+        +str url
+        +bytes content
+    }
+    class FetchLimits {
+        <<frozen dataclass>>
+    }
+    class Config {
+        <<frozen dataclass>>
+        +str log_level
+        +str fetch_user_agent
+        +FetchLimits fetch
+    }
+    class FetchError {
+        +str url
+        +str reason
+        +int? status_code
+    }
+    Fetcher <|.. HttpFetcher
+    HttpFetcher --> FetchLimits : receives
+    Config --> FetchLimits : contains
+    Fetcher --> FetchedPage : returns
+    Fetcher --> FetchError : raises
+    style Fetcher fill:#E1F5EE,stroke:#0F6E56
+    style HttpFetcher fill:#E1F5EE,stroke:#0F6E56
+    style FetchedPage fill:#E1F5EE,stroke:#0F6E56
+    style FetchLimits fill:#E1F5EE,stroke:#0F6E56
+    style Config fill:#E1F5EE,stroke:#0F6E56
+    style FetchError fill:#E1F5EE,stroke:#0F6E56
+```
+
+```mermaid
+sequenceDiagram
+    participant C as Caller
+    box rgb(225,245,238) New in step 2 PR 1
+        participant F as HttpFetcher
+    end
+    participant P as Publisher
+    C->>F: fetch(article URL)
+    loop initial URL, then redirects only
+        loop until admitted with fresh robots permission
+            opt robots cache missing or expired for this origin
+                F->>F: wait for site spacing, cooldown and capacity
+                F->>P: GET robots.txt under whole-request deadline
+                P-->>F: robots response
+                F->>F: release capacity, parse in a bounded thread, cache rules
+            end
+            F->>F: check robots permission in a bounded thread
+            F->>F: wait without a request slot if time or capacity is unavailable
+            F->>F: recheck cache freshness before reserving capacity
+        end
+        F->>P: GET article under whole-request deadline
+        P-->>F: status and headers
+        alt 429 or 503
+            F->>F: record capped Retry-After pause and fail
+        else redirect
+            F->>F: validate next URL
+        else successful HTML
+            P-->>F: body chunks
+            F->>F: enforce decoded body cap
+        end
+        F->>F: release capacity, including on failure or cancellation
+        Note over F: Any failure ends this fetch without retrying
+    end
+    F-->>C: FetchedPage or FetchError
+```
+
+The cache key includes scheme, hostname and port. Admission state is shared by hostname, so robots requests and redirect hops obey the same pacing and pauses as articles. Waiting for time or capacity does not increment the global active count. The deadline begins after admission and covers connection, headers and the full body of one HTTP request. Each redirect hop is a separate request.
+
+Missing robots files are cached as empty rules. Other robots failures block the article. The longest known crawl delay for a hostname applies, including during robots refreshes. Cooldowns never shrink when another in-flight response asks for a shorter pause. All this state lives in one fetcher instance and disappears on restart. The worker and durable retries arrive in step 3.
+
+Robots freshness is checked again after every wait. Cache age starts when the robots response arrives. Parsing and permission checks run through `asyncio.to_thread`, with at most `NEWS_FETCH_TOTAL` jobs at once. Cancelling one waits for its thread to finish before releasing that CPU slot. If rules expire during this work, or required spacing is longer than their remaining lifetime, the fetch fails with a cache reason. It never uses expired permission or refreshes forever.
+
+`wiring/ingest.py` selects the HTTP implementation and owns the client lifetime. Its caller supplies `config.fetch_user_agent`, which identifies every request and selects robots rules. The default contact URL points to the owner's public profile. Stages can import their own contract and the shared model. Only wiring and tests import implementations. No extraction pipeline or worker is added here.
+
 ## Stages and contracts
 
 | Stage | Planned interface |
 | --- | --- |
 | Discovery, built in step 1 | `Source.parse` turns response bytes into `FeedItem` values. `RssSource` handles RSS and Atom. News sitemaps are the expected second implementation. |
-| Fetch | Fetcher protocol returns page content for extraction. |
+| Fetch, built in step 2 PR 1 | `Fetcher.fetch` returns a `FetchedPage` or raises `FetchError`. HTTPX and Protego implement the fetching policy. |
 | Process | Plain functions extract the article, canonicalize its URL, and compute its deduplication key. |
 | Embed | Embedder protocol shared by both paths turns a batch of texts into local vectors tied to a model and dimension. |
 | Store | Concrete Postgres queues (fetch and index) and article store. The article store is the source of truth for rebuilding the index. |

@@ -1,0 +1,8 @@
+User-agent: news-search
+Disallow: /private/
+Allow: /private/public/
+Disallow: /*.pdf$
+Crawl-delay: 3
+
+User-agent: *
+Disallow: /

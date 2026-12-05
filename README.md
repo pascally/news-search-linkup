@@ -29,7 +29,7 @@ Detail per step: [docs/roadmap.md](docs/roadmap.md).
 | # | Step | Status |
 |---|---|---|
 | 1 | RSS discovery | Built; saved feeds parse offline |
-| 2 | Fetch and extract | Next |
+| 2 | Fetch and extract | Polite fetching built; extraction next |
 | 3 | Storage, queue and worker; Compose, telemetry, local Grafana | |
 | 4 | Embeddings and index | |
 | 5 | Search API | |

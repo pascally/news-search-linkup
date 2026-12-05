@@ -7,3 +7,21 @@ class FeedItem:
     url: str
     feed_url: str
     first_seen_at: datetime
+
+
+@dataclass(frozen=True)
+class FetchedPage:
+    url: str
+    content: bytes
+
+
+@dataclass(frozen=True)
+class FetchLimits:
+    per_site: int = 2
+    total: int = 8
+    timeout_seconds: float = 10
+    max_bytes: int = 5242880
+    max_redirects: int = 5
+    min_delay_seconds: float = 1
+    max_retry_after_seconds: float = 300
+    robots_cache_seconds: float = 86400
