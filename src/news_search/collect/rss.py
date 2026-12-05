@@ -1,10 +1,11 @@
 from dataclasses import dataclass
 from datetime import datetime
-from importlib import import_module
 from io import BytesIO
 from logging import Logger
 from typing import NotRequired, TypedDict, cast
 from urllib.parse import urlsplit
+
+import feedparser  # type: ignore[import-untyped]
 
 from news_search.model import FeedItem
 
@@ -41,7 +42,7 @@ class RssSource:
         self, content: bytes, *, feed_url: str, first_seen_at: datetime
     ) -> tuple[FeedItem, ...]:
         # A stream prevents feedparser from treating response bytes as a filename.
-        parsed = cast(_ParsedFeed, import_module("feedparser").parse(BytesIO(content)))
+        parsed = cast(_ParsedFeed, feedparser.parse(BytesIO(content)))
         reasons: set[str] = set()
         if parsed["bozo"]:
             reasons.add(f"parser: {parsed['bozo_exception']}")

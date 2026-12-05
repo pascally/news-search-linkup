@@ -32,7 +32,7 @@ Everything else in the "Switch when" column is written down, not built.
 
 `feedparser` handles format differences, encoding and recovery. A standard-library XML parser would need separate RSS and Atom handling plus recovery code. We use `feedparser` and check its recovered URLs. The parser reports problems through its `bozo` flag and `bozo_exception` reason. A flag does not mean every entry is unusable.
 
-`feedparser` has no type annotations. Its dynamic payload stays inside `collect/rss.py`, where links are checked before they become `FeedItem` values. The rest of the application uses the typed `Source` contract.
+`feedparser` has no type annotations. Its plain import in `collect/rss.py` has one local `import-untyped` exception, approved in PR review. The cast stays at that boundary. Links are checked before they become `FeedItem` values. The rest of the application uses the typed `Source` contract.
 
 For 100 publishers averaging 50 new articles a day each. Every option still fetches each article page; this compares only how new links are found.
 
