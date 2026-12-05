@@ -3,6 +3,7 @@ name = "news-search"
 version = "0.1.0"
 description = "News search engine"
 requires-python = ">=3.14,<3.15"
+dependencies = ["feedparser==6.0.14"]
 
 [project.scripts]
 news = "news_search.cli:main"

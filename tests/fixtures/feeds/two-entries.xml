@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>Example news</title><link>https://example.test/</link><description>Test feed</description>
+    <item><title>First article</title><link>https://example.test/one</link><pubDate>Mon, 01 Jan 2001 00:00:00 GMT</pubDate></item>
+    <item><title>Second article</title><link>https://example.test/café?a=1&amp;b=2</link></item>
+  </channel>
+</rss>

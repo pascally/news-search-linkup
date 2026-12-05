@@ -1,0 +1,605 @@
+<?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0" xmlns:media="http://search.yahoo.com/mrss/" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:lab="https://labradorcms.com/ns/rss">
+<channel>
+    <title>www.theregister.com - Articles</title>
+    <link>https://www.theregister.com</link>
+    <description>Articles from www.theregister.com</description>
+
+    <item>
+        <guid isPermaLink="true">https://www.theregister.com/a/5314686</guid>
+        <link>https://www.theregister.com/offbeat/2026/12/05/excel-world-title-changes-hands-with-less-than-a-minute-on-the-clock/5314686</link>
+        <pubDate>Sat, 05 Dec 2026 14:00:00 +0000</pubDate>
+        <title>Excel world title changes hands with less than a minute on the clock</title>
+        <description><![CDATA[ China's Zhang Yunyi overtakes Andrew Ngai, claiming $20,000 plus spreadsheet esports' championship belt ]]></description>
+        <category>offbeat</category>
+                <dc:modified>Fri, 04 Dec 2026 16:30:53 +0000</dc:modified>
+                <dc:creator><![CDATA[ Richard Speed ]]></dc:creator>
+                <enclosure url="https://image.theregister.com/?imageId=5314689&amp;width=800" type="image/jpeg" />
+                <media:thumbnail url="https://image.theregister.com/?imageId=5314689&amp;width=800" />
+            </item>
+    <item>
+        <guid isPermaLink="true">https://www.theregister.com/a/5314332</guid>
+        <link>https://www.theregister.com/offbeat/2026/12/05/in-flight-entertainment-chickens-out-halfway-to-doha/5314332</link>
+        <pubDate>Sat, 05 Dec 2026 12:33:00 +0000</pubDate>
+        <title>In-flight entertainment chickens out halfway to Doha</title>
+        <description><![CDATA[ Seatback game has merely 'stopped,' which sounds much better than crashing at 38,000 feet ]]></description>
+        <category>offbeat</category>
+                <lab:kicker><![CDATA[ BORK!BORK!BORK! ]]></lab:kicker>
+                <dc:modified>Fri, 04 Dec 2026 12:58:19 +0000</dc:modified>
+                <dc:creator><![CDATA[ Richard Speed ]]></dc:creator>
+                <enclosure url="https://image.theregister.com/?imageId=5314336&amp;width=800" type="image/jpeg" />
+                <media:thumbnail url="https://image.theregister.com/?imageId=5314336&amp;width=800" />
+            </item>
+    <item>
+        <guid isPermaLink="true">https://www.theregister.com/a/5314647</guid>
+        <link>https://www.theregister.com/on-prem/2026/12/05/mps-probe-the-price-of-britains-ai-infrastructure-ambitions/5314647</link>
+        <pubDate>Sat, 05 Dec 2026 09:24:00 +0000</pubDate>
+        <title>MPs probe the price of Britain's AI infrastructure ambitions</title>
+        <description><![CDATA[ Parliamentary committee wants to know what supersized bit barns will mean for energy bills and communities ]]></description>
+        <category>on-prem</category>
+                <dc:modified>Fri, 04 Dec 2026 12:25:33 +0000</dc:modified>
+                <dc:creator><![CDATA[ Carly Page ]]></dc:creator>
+                <enclosure url="https://image.theregister.com/?imageId=222760&amp;width=800" type="image/jpeg" />
+                <media:thumbnail url="https://image.theregister.com/?imageId=222760&amp;width=800" />
+            </item>
+    <item>
+        <guid isPermaLink="true">https://www.theregister.com/a/5314810</guid>
+        <link>https://www.theregister.com/security/2026/12/04/attackers-batter-open-source-medical-record-system-a-day-after-bugs-disclosed/5314810</link>
+        <pubDate>Fri, 04 Dec 2026 21:50:23 +0000</pubDate>
+        <title>Attackers batter open source medical record system a day after bugs disclosed</title>
+        <description><![CDATA[ If you use OpenEMR, update to the latest fixed version ASAP ]]></description>
+        <category>security</category>
+                <dc:creator><![CDATA[ Jessica Lyons ]]></dc:creator>
+                <enclosure url="https://image.theregister.com/?imageId=5314814&amp;width=800" type="image/jpeg" />
+                <media:thumbnail url="https://image.theregister.com/?imageId=5314814&amp;width=800" />
+            </item>
+    <item>
+        <guid isPermaLink="true">https://www.theregister.com/a/5314777</guid>
+        <link>https://www.theregister.com/ai-and-ml/2026/12/04/researchers-try-and-pin-down-exactly-how-fickle-ai-is-with-its-changing-answers/5314777</link>
+        <pubDate>Fri, 04 Dec 2026 20:46:21 +0000</pubDate>
+        <title>Researchers try and pin down exactly how fickle AI is with its changing answers</title>
+        <description><![CDATA[ Embedding benchmark suggests self-hosting alone is no guarantee of reproducibility ]]></description>
+        <category>ai and ml</category>
+                <dc:creator><![CDATA[ Thomas Claburn ]]></dc:creator>
+                <enclosure url="https://image.theregister.com/?imageId=5314790&amp;width=800" type="image/jpeg" />
+                <media:thumbnail url="https://image.theregister.com/?imageId=5314790&amp;width=800" />
+            </item>
+    <item>
+        <guid isPermaLink="true">https://www.theregister.com/a/5314728</guid>
+        <link>https://www.theregister.com/os-platforms/2026/12/04/fyshos-01-a-first-glimpse-of-tydes-all-new-all-go-desktop/5314728</link>
+        <pubDate>Fri, 04 Dec 2026 18:33:00 +0000</pubDate>
+        <title>FyshOS 0.1: A first glimpse of Tyde's all-new, all Go desktop</title>
+        <description><![CDATA[ Although the environment is new, some of the components have been in the works for years ]]></description>
+        <category>os platforms</category>
+                <dc:modified>Fri, 04 Dec 2026 18:04:52 +0000</dc:modified>
+                <dc:creator><![CDATA[ Liam Proven ]]></dc:creator>
+                <enclosure url="https://image.theregister.com/?imageId=5314755&amp;width=800" type="image/jpeg" />
+                <media:thumbnail url="https://image.theregister.com/?imageId=5314755&amp;width=800" />
+            </item>
+    <item>
+        <guid isPermaLink="true">https://www.theregister.com/a/5314721</guid>
+        <link>https://www.theregister.com/ai-and-ml/2026/12/04/latest-brain-reading-llm-can-see-into-your-minds-eye-with-startling-accuracy/5314721</link>
+        <pubDate>Fri, 04 Dec 2026 18:03:45 +0000</pubDate>
+        <title>Latest brain-reading LLM can see into your mind's eye with startling accuracy</title>
+        <description><![CDATA[ Model gets it right 36% of the time from individual 10-second recordings ]]></description>
+        <category>ai and ml</category>
+                <dc:creator><![CDATA[ Brandon Vigliarolo ]]></dc:creator>
+                <enclosure url="https://image.theregister.com/?imageId=5314739&amp;width=800" type="image/jpeg" />
+                <media:thumbnail url="https://image.theregister.com/?imageId=5314739&amp;width=800" />
+            </item>
+    <item>
+        <guid isPermaLink="true">https://www.theregister.com/a/5314707</guid>
+        <link>https://www.theregister.com/security/2026/12/04/google-mozilla-kicking-out-p-256-in-wake-of-mystery-cryptographic-algo-weakness/5314707</link>
+        <pubDate>Fri, 04 Dec 2026 17:02:00 +0000</pubDate>
+        <title>Google, Mozilla kicking out P-256 in wake of mystery cryptographic algo weakness </title>
+        <description><![CDATA[ Three-month deadline set to raise resilience of web infrastructure ]]></description>
+        <category>security</category>
+                <dc:modified>Fri, 04 Dec 2026 16:09:03 +0000</dc:modified>
+                <dc:creator><![CDATA[ Connor Jones ]]></dc:creator>
+                <enclosure url="https://image.theregister.com/?imageId=258201&amp;width=800" type="image/jpeg" />
+                <media:thumbnail url="https://image.theregister.com/?imageId=258201&amp;width=800" />
+            </item>
+    <item>
+        <guid isPermaLink="true">https://www.theregister.com/a/5314612</guid>
+        <link>https://www.theregister.com/saas/2026/12/04/microsoft-updates-teams-with-unexpected-meeting-avoidance-feature/5314612</link>
+        <pubDate>Fri, 04 Dec 2026 16:15:00 +0000</pubDate>
+        <title>Microsoft updates Teams with unexpected meeting avoidance feature</title>
+        <description><![CDATA[ Desktop clients and browsers hit intermittent join failures, fix expected by December 9 ]]></description>
+        <category>saas</category>
+                <dc:modified>Fri, 04 Dec 2026 12:36:23 +0000</dc:modified>
+                <dc:creator><![CDATA[ Richard Speed ]]></dc:creator>
+                <enclosure url="https://image.theregister.com/?imageId=254434&amp;width=800" type="image/jpeg" />
+                <media:thumbnail url="https://image.theregister.com/?imageId=254434&amp;width=800" />
+            </item>
+    <item>
+        <guid isPermaLink="true">https://www.theregister.com/a/5312571</guid>
+        <link>https://www.theregister.com/ai-and-ml/2026/12/04/partner-content-your-coding-agents-are-burying-you-in-pull-requests-now-what/5312571</link>
+        <pubDate>Fri, 04 Dec 2026 16:00:00 +0000</pubDate>
+        <title>Your coding agents are burying you in pull requests. Now what?</title>
+        <description><![CDATA[ <span data-lab-font_weight_desktop="font-weight-bold" class="font-weight-bold m-font-weight-bold">PARTNER CONTENT:</span> Code review and functional testing need to keep pace with AI coding agents if faster code generation is going to translate to faster releases ]]></description>
+        <category>ai and ml</category>
+                <dc:modified>Fri, 04 Dec 2026 08:23:05 +0000</dc:modified>
+                <dc:creator><![CDATA[ Sahil M Bansal ]]></dc:creator>
+                <enclosure url="https://image.theregister.com/?imageId=5312602&amp;width=800" type="image/jpeg" />
+                <media:thumbnail url="https://image.theregister.com/?imageId=5312602&amp;width=800" />
+            </item>
+    <item>
+        <guid isPermaLink="true">https://www.theregister.com/a/5314701</guid>
+        <link>https://www.theregister.com/os-platforms/2026/12/04/good-news-everyone-fortnite-on-linux-is-in-beta/5314701</link>
+        <pubDate>Fri, 04 Dec 2026 15:42:11 +0000</pubDate>
+        <title>Good news, everyone! Fortnite on Linux is in beta</title>
+        <description><![CDATA[ Commercial reality pushes for signed, sealed kernels and more ]]></description>
+        <category>os platforms</category>
+                <dc:creator><![CDATA[ Liam Proven ]]></dc:creator>
+                <enclosure url="https://image.theregister.com/?imageId=233232&amp;width=800" type="image/jpeg" />
+                <media:thumbnail url="https://image.theregister.com/?imageId=233232&amp;width=800" />
+            </item>
+    <item>
+        <guid isPermaLink="true">https://www.theregister.com/a/5314694</guid>
+        <link>https://www.theregister.com/cyber-crime/2026/12/04/ai-wielding-crooks-help-themselves-to-doordash-user-data/5314694</link>
+        <pubDate>Fri, 04 Dec 2026 14:46:00 +0000</pubDate>
+        <title>AI-wielding crooks help themselves to DoorDash user data</title>
+        <description><![CDATA[ Delivery giant turns the same technology against intruders, but won't say how many people were affected ]]></description>
+        <category>cyber-crime</category>
+                <dc:modified>Fri, 04 Dec 2026 14:43:07 +0000</dc:modified>
+                <dc:creator><![CDATA[ Carly Page ]]></dc:creator>
+                <enclosure url="https://image.theregister.com/?imageId=5314698&amp;width=800" type="image/jpeg" />
+                <media:thumbnail url="https://image.theregister.com/?imageId=5314698&amp;width=800" />
+            </item>
+    <item>
+        <guid isPermaLink="true">https://www.theregister.com/a/5314595</guid>
+        <link>https://www.theregister.com/security/2026/12/04/microsoft-365-phishers-make-themselves-at-home-in-hundreds-of-corporate-networks/5314595</link>
+        <pubDate>Fri, 04 Dec 2026 14:01:00 +0000</pubDate>
+        <title>Microsoft 365 phishers make themselves at home in hundreds of corporate networks</title>
+        <description><![CDATA[ Password resets alone won't evict crooks who've registered their own devices in victims' Entra ID environments ]]></description>
+        <category>security</category>
+                <dc:modified>Fri, 04 Dec 2026 14:00:13 +0000</dc:modified>
+                <dc:creator><![CDATA[ Carly Page ]]></dc:creator>
+                <enclosure url="https://image.theregister.com/?imageId=225057&amp;width=800" type="image/jpeg" />
+                <media:thumbnail url="https://image.theregister.com/?imageId=225057&amp;width=800" />
+            </item>
+    <item>
+        <guid isPermaLink="true">https://www.theregister.com/a/5314576</guid>
+        <link>https://www.theregister.com/offbeat/2026/12/04/nasa-contractors-2000-lunar-rover-wheel-deal-could-buy-him-ten-years/5314576</link>
+        <pubDate>Fri, 04 Dec 2026 13:15:00 +0000</pubDate>
+        <title>NASA contractor's $2,000 lunar rover wheel deal could buy him ten years</title>
+        <description><![CDATA[ One small theft for man, one giant discount on Facebook ]]></description>
+        <category>offbeat</category>
+                <lab:kicker><![CDATA[ UPDATED ]]></lab:kicker>
+                <dc:modified>Fri, 04 Dec 2026 16:13:16 +0000</dc:modified>
+                <dc:creator><![CDATA[ Richard Speed ]]></dc:creator>
+                <enclosure url="https://image.theregister.com/?imageId=153730&amp;width=800" type="image/jpeg" />
+                <media:thumbnail url="https://image.theregister.com/?imageId=153730&amp;width=800" />
+            </item>
+    <item>
+        <guid isPermaLink="true">https://www.theregister.com/a/5314622</guid>
+        <link>https://www.theregister.com/security/2026/12/04/eurocops-crack-cash-cleaning-platform-used-by-conti-trickbot-arrest-4/5314622</link>
+        <pubDate>Fri, 04 Dec 2026 12:29:00 +0000</pubDate>
+        <title>Eurocops crack cash-cleaning platform used by Conti, Trickbot, arrest 4</title>
+        <description><![CDATA[ Russia-speaking SEVA service allegedly laundered billions of dollars worth of criminal transactions ]]></description>
+        <category>security</category>
+                <dc:modified>Fri, 04 Dec 2026 12:32:42 +0000</dc:modified>
+                <dc:creator><![CDATA[ Connor Jones ]]></dc:creator>
+                <enclosure url="https://image.theregister.com/?imageId=261161&amp;width=800" type="image/jpeg" />
+                <media:thumbnail url="https://image.theregister.com/?imageId=261161&amp;width=800" />
+            </item>
+    <item>
+        <guid isPermaLink="true">https://www.theregister.com/a/5314326</guid>
+        <link>https://www.theregister.com/security/2026/12/04/project-gutenberg-stuck-offline-after-vandal-turns-book-pages-into-smut-link-farm/5314326</link>
+        <pubDate>Fri, 04 Dec 2026 11:44:00 +0000</pubDate>
+        <title>Project Gutenberg stuck offline after vandal turns book pages into smut link farm</title>
+        <description><![CDATA[ Free ebook library says it fixed the damage in three days, but is still waiting for its university host to give it the all-clear ]]></description>
+        <category>security</category>
+                <dc:modified>Fri, 04 Dec 2026 10:00:28 +0000</dc:modified>
+                <dc:creator><![CDATA[ Carly Page ]]></dc:creator>
+                <enclosure url="https://image.theregister.com/?imageId=229795&amp;width=800" type="image/jpeg" />
+                <media:thumbnail url="https://image.theregister.com/?imageId=229795&amp;width=800" />
+            </item>
+    <item>
+        <guid isPermaLink="true">https://www.theregister.com/a/5314260</guid>
+        <link>https://www.theregister.com/offbeat/2026/12/04/microsoft-techie-recreates-365-companion-apps-destined-for-the-redmond-scrapheap/5314260</link>
+        <pubDate>Fri, 04 Dec 2026 11:01:00 +0000</pubDate>
+        <title>Microsoft techie recreates 365 companion apps destined for the Redmond scrapheap</title>
+        <description><![CDATA[ Scott Hanselman's open source Calendar and People alternatives offer somewhere to go after December 16 retirement ]]></description>
+        <category>offbeat</category>
+                <dc:modified>Fri, 04 Dec 2026 10:00:48 +0000</dc:modified>
+                <dc:creator><![CDATA[ Richard Speed ]]></dc:creator>
+                <enclosure url="https://image.theregister.com/?imageId=251452&amp;width=800" type="image/jpeg" />
+                <media:thumbnail url="https://image.theregister.com/?imageId=251452&amp;width=800" />
+            </item>
+    <item>
+        <guid isPermaLink="true">https://www.theregister.com/a/5314351</guid>
+        <link>https://www.theregister.com/public-sector/2026/12/04/nhs-england-faces-tax-bill-over-ir35-failings-involving-4500-contractors/5314351</link>
+        <pubDate>Fri, 04 Dec 2026 10:15:00 +0000</pubDate>
+        <title>NHS England faces tax bill over IR35 failings involving 4,500 contractors</title>
+        <description><![CDATA[ UK.gov still struggles to comply with law applying to freelance tech workers ]]></description>
+        <category>public sector</category>
+                <dc:modified>Fri, 04 Dec 2026 10:22:55 +0000</dc:modified>
+                <dc:creator><![CDATA[ Lindsay Clark ]]></dc:creator>
+                <enclosure url="https://image.theregister.com/?imageId=5288694&amp;width=800" type="image/jpeg" />
+                <media:thumbnail url="https://image.theregister.com/?imageId=5288694&amp;width=800" />
+            </item>
+    <item>
+        <guid isPermaLink="true">https://www.theregister.com/a/5314206</guid>
+        <link>https://www.theregister.com/ai-and-ml/2026/12/04/hpe-hybrid-cloud-biz-burns-through-quarterly-ai-budget-in-a-month/5314206</link>
+        <pubDate>Fri, 04 Dec 2026 09:30:00 +0000</pubDate>
+        <title>HPE Hybrid Cloud biz burns through quarterly AI budget in a month</title>
+        <description><![CDATA[ Joins growing list of megacorps including Uber, Walmart, and others learning about tokenomics ]]></description>
+        <category>ai and ml</category>
+                <lab:kicker><![CDATA[ HPE DISCOVER ]]></lab:kicker>
+                <dc:modified>Thu, 03 Dec 2026 12:13:40 +0000</dc:modified>
+                <dc:creator><![CDATA[ Paul Kunert ]]></dc:creator>
+                <enclosure url="https://image.theregister.com/?imageId=5261295&amp;width=800" type="image/jpeg" />
+                <media:thumbnail url="https://image.theregister.com/?imageId=5261295&amp;width=800" />
+            </item>
+    <item>
+        <guid isPermaLink="true">https://www.theregister.com/a/5312386</guid>
+        <link>https://www.theregister.com/paas-and-iaas/2026/12/04/partner-content-partner-content-aws-european-sovereign-cloud-architecture-assurance-and-compliance/5312386</link>
+        <pubDate>Fri, 04 Dec 2026 09:00:00 +0000</pubDate>
+        <title>AWS European Sovereign Cloud: architecture, assurance, and compliance</title>
+        <description><![CDATA[ <span data-lab-font_weight_desktop="font-weight-bold" class="font-weight-bold m-font-weight-bold">PARTNER CONTENT:</span> How to evaluate sovereign cloud infrastructure beyond certifications ]]></description>
+        <category>paas and iaas</category>
+                <dc:modified>Fri, 04 Dec 2026 10:53:54 +0000</dc:modified>
+                <dc:creator><![CDATA[ Mustafa Isik ]]></dc:creator>
+                <enclosure url="https://image.theregister.com/?imageId=5312388&amp;width=800" type="image/jpeg" />
+                <media:thumbnail url="https://image.theregister.com/?imageId=5312388&amp;width=800" />
+            </item>
+    <item>
+        <guid isPermaLink="true">https://www.theregister.com/a/5314463</guid>
+        <link>https://www.theregister.com/security/2026/12/04/calm-the-fud-down-and-use-post-quantum-cryptography-says-former-nsa-cyber-boss/5314463</link>
+        <pubDate>Fri, 04 Dec 2026 08:45:00 +0000</pubDate>
+        <title>Calm the FUD down and use post-quantum cryptography, says former NSA cyber boss</title>
+        <description><![CDATA[ 'This is a strategic call to arms. It is not a tactical emergency' ]]></description>
+        <category>security</category>
+                <dc:modified>Thu, 03 Dec 2026 23:17:40 +0000</dc:modified>
+                <dc:creator><![CDATA[ Jessica Lyons ]]></dc:creator>
+                <enclosure url="https://image.theregister.com/?imageId=262682&amp;width=800" type="image/jpeg" />
+                <media:thumbnail url="https://image.theregister.com/?imageId=262682&amp;width=800" />
+            </item>
+    <item>
+        <guid isPermaLink="true">https://www.theregister.com/a/5314486</guid>
+        <link>https://www.theregister.com/legal/2026/12/04/jensen-huang-did-not-wear-a-leather-jacket-for-his-senate-roasting/5314486</link>
+        <pubDate>Fri, 04 Dec 2026 08:01:00 +0000</pubDate>
+        <title>Jensen Huang did not wear a leather jacket for his Senate roasting</title>
+        <description><![CDATA[ The reinstated Nvidia CEO's amnesia over important details did not sit well with the US government's senior legislative body ]]></description>
+        <category>legal</category>
+                <dc:modified>Fri, 04 Dec 2026 03:31:53 +0000</dc:modified>
+                <dc:creator><![CDATA[ Tobias Mann ]]></dc:creator>
+                <enclosure url="https://image.theregister.com/?imageId=5314518&amp;width=800" type="image/jpeg" />
+                <media:thumbnail url="https://image.theregister.com/?imageId=5314518&amp;width=800" />
+            </item>
+    <item>
+        <guid isPermaLink="true">https://www.theregister.com/a/5314186</guid>
+        <link>https://www.theregister.com/on-prem/2026/12/04/working-in-an-actual-chocolate-factory-smelled-great-but-made-maintenance-a-dark-and-bitter-chore/5314186</link>
+        <pubDate>Fri, 04 Dec 2026 07:32:00 +0000</pubDate>
+        <title>Working in an actual chocolate factory smelled great, but made maintenance a dark and bitter chore</title>
+        <description><![CDATA[ Support chap kept being sent to locations with next-level dust problems ]]></description>
+        <category>on-prem</category>
+                <lab:kicker><![CDATA[ <a href="https://www.theregister.com/tag/on%20call/"> ON CALL </a> ]]></lab:kicker>
+                <dc:modified>Thu, 03 Dec 2026 09:30:49 +0000</dc:modified>
+                <dc:creator><![CDATA[ Simon Sharwood ]]></dc:creator>
+                <enclosure url="https://image.theregister.com/?imageId=5314189&amp;width=800" type="image/jpeg" />
+                <media:thumbnail url="https://image.theregister.com/?imageId=5314189&amp;width=800" />
+            </item>
+    <item>
+        <guid isPermaLink="true">https://www.theregister.com/a/5314540</guid>
+        <link>https://www.theregister.com/cyber-crime/2026/12/04/woolworths-suspends-loyalty-program-as-14-million-members-pii-compromised/5314540</link>
+        <pubDate>Fri, 04 Dec 2026 07:03:00 +0000</pubDate>
+        <title>Woolworths suspends loyalty program as 14 million members’ PII compromised</title>
+        <description><![CDATA[ Due to a cyberattack that giant Australian retailer warns may put precious loyalty points at risk ]]></description>
+        <category>cyber-crime</category>
+                <dc:modified>Fri, 04 Dec 2026 06:43:27 +0000</dc:modified>
+                <dc:creator><![CDATA[ Simon Sharwood ]]></dc:creator>
+                <enclosure url="https://image.theregister.com/?imageId=263064&amp;width=800" type="image/jpeg" />
+                <media:thumbnail url="https://image.theregister.com/?imageId=263064&amp;width=800" />
+            </item>
+    <item>
+        <guid isPermaLink="true">https://www.theregister.com/a/5314532</guid>
+        <link>https://www.theregister.com/networks/2026/12/04/network-operator-retn-sues-us-government-alleging-ban-relies-on-redacted-and-big-mistakes/5314532</link>
+        <pubDate>Fri, 04 Dec 2026 06:05:24 +0000</pubDate>
+        <title>Network operator RETN sues US government, alleging ban relies on &lt;span data-lab-font_weight_desktop=&quot;font-weight-bold&quot; class=&quot;font-weight-bold m-font-weight-bold&quot;&gt;REDACTED&lt;/span&gt; and big mistakes</title>
+        <description><![CDATA[ Seeks injunction as ‘Prohibitions lack any rational connection to the facts’ ]]></description>
+        <category>networks</category>
+                <dc:creator><![CDATA[ Simon Sharwood ]]></dc:creator>
+                <enclosure url="https://image.theregister.com/?imageId=258630&amp;width=800" type="image/jpeg" />
+                <media:thumbnail url="https://image.theregister.com/?imageId=258630&amp;width=800" />
+            </item>
+    <item>
+        <guid isPermaLink="true">https://www.theregister.com/a/5314521</guid>
+        <link>https://www.theregister.com/virtualization/2026/12/04/nutanix-goes-low-with-its-own-not-a-cloud-server-virtualization-offering/5314521</link>
+        <pubDate>Fri, 04 Dec 2026 03:50:35 +0000</pubDate>
+        <title>Nutanix goes low with its own not-a-cloud server virtualization offering</title>
+        <description><![CDATA[ The ‘let’s win disgruntled VMware customers’ game continues ]]></description>
+        <category>virtualization</category>
+                <dc:modified>Fri, 04 Dec 2026 07:26:10 +0000</dc:modified>
+                <dc:creator><![CDATA[ Simon Sharwood ]]></dc:creator>
+                <enclosure url="https://image.theregister.com/?imageId=232705&amp;width=800" type="image/jpeg" />
+                <media:thumbnail url="https://image.theregister.com/?imageId=232705&amp;width=800" />
+            </item>
+    <item>
+        <guid isPermaLink="true">https://www.theregister.com/a/5314471</guid>
+        <link>https://www.theregister.com/ai-and-ml/2026/12/04/chinese-open-weight-models-now-about-six-months-behind-the-leaders/5314471</link>
+        <pubDate>Fri, 04 Dec 2026 02:33:01 +0000</pubDate>
+        <title>Chinese open-weight models now about six months behind the leaders</title>
+        <description><![CDATA[ Frontier labs' lead over open alternatives is shrinking ]]></description>
+        <category>ai and ml</category>
+                <dc:creator><![CDATA[ Thomas Claburn ]]></dc:creator>
+                <enclosure url="https://image.theregister.com/?imageId=5314483&amp;width=800" type="image/jpeg" />
+                <media:thumbnail url="https://image.theregister.com/?imageId=5314483&amp;width=800" />
+            </item>
+    <item>
+        <guid isPermaLink="true">https://www.theregister.com/a/5314475</guid>
+        <link>https://www.theregister.com/ai-and-ml/2026/12/04/australian-university-and-ad-agency-create-a-font-ai-cant-read/5314475</link>
+        <pubDate>Fri, 04 Dec 2026 00:15:44 +0000</pubDate>
+        <title>Australian university and ad agency create a font AI can’t read</title>
+        <description><![CDATA[ Needs a Chrome extension to replace characters with random codes while preserving readabiilty for meatbags ]]></description>
+        <category>ai and ml</category>
+                <dc:modified>Fri, 04 Dec 2026 00:29:44 +0000</dc:modified>
+                <dc:creator><![CDATA[ Simon Sharwood ]]></dc:creator>
+                <enclosure url="https://image.theregister.com/?imageId=5314480&amp;width=800" type="image/jpeg" />
+                <media:thumbnail url="https://image.theregister.com/?imageId=5314480&amp;width=800" />
+            </item>
+    <item>
+        <guid isPermaLink="true">https://www.theregister.com/a/5314456</guid>
+        <link>https://www.theregister.com/ai-and-ml/2026/12/03/upgrading-encryption-is-y2k-without-a-deadline-but-even-more-painful/5314456</link>
+        <pubDate>Thu, 03 Dec 2026 22:51:23 +0000</pubDate>
+        <title>Upgrading encryption is Y2K without a deadline – but even more painful</title>
+        <description><![CDATA[ No organization can live like this, making AI regulation imperative ]]></description>
+        <category>ai and ml</category>
+                <lab:kicker><![CDATA[ OPINION ]]></lab:kicker>
+                <dc:modified>Fri, 04 Dec 2026 07:25:52 +0000</dc:modified>
+                <dc:creator><![CDATA[ Simon Sharwood ]]></dc:creator>
+                <enclosure url="https://image.theregister.com/?imageId=1684142&amp;width=800" type="image/jpeg" />
+                <media:thumbnail url="https://image.theregister.com/?imageId=1684142&amp;width=800" />
+            </item>
+    <item>
+        <guid isPermaLink="true">https://www.theregister.com/a/5314426</guid>
+        <link>https://www.theregister.com/devops/2026/12/03/block-exec-vetted-tech-fellows-by-giving-them-a-bunch-of-ai-tokens-and-telling-them-to-go-to-town/5314426</link>
+        <pubDate>Thu, 03 Dec 2026 21:55:37 +0000</pubDate>
+        <title>Block exec vetted tech fellows by giving them a bunch of AI tokens and telling them to go to town</title>
+        <description><![CDATA[ Ex-Block VP tells AWS re:Invent why she ditched résumés and conventional coding tests ]]></description>
+        <category>devops</category>
+                <dc:modified>Thu, 03 Dec 2026 22:10:00 +0000</dc:modified>
+                <dc:creator><![CDATA[ Joab Jackson ]]></dc:creator>
+                <enclosure url="https://image.theregister.com/?imageId=5314430&amp;width=800" type="image/jpeg" />
+                <media:thumbnail url="https://image.theregister.com/?imageId=5314430&amp;width=800" />
+            </item>
+    <item>
+        <guid isPermaLink="true">https://www.theregister.com/a/5314408</guid>
+        <link>https://www.theregister.com/systems/2026/12/03/cpu-collab-releases-sovereign-server-for-european-ai/5314408</link>
+        <pubDate>Thu, 03 Dec 2026 20:27:32 +0000</pubDate>
+        <title>CPU collab releases sovereign server for European AI</title>
+        <description><![CDATA[ Systems powered by French CPUs and Dutch AI accelerators ]]></description>
+        <category>systems</category>
+                <dc:creator><![CDATA[ Tobias Mann ]]></dc:creator>
+                <enclosure url="https://image.theregister.com/?imageId=5237766&amp;width=800" type="image/jpeg" />
+                <media:thumbnail url="https://image.theregister.com/?imageId=5237766&amp;width=800" />
+            </item>
+    <item>
+        <guid isPermaLink="true">https://www.theregister.com/a/5314398</guid>
+        <link>https://www.theregister.com/cyber-crime/2026/12/03/nvidia-ransomed-again-crew-claims-execs-didnt-care/5314398</link>
+        <pubDate>Thu, 03 Dec 2026 20:07:51 +0000</pubDate>
+        <title>Nvidia ransomed again, crew claims execs didn’t care</title>
+        <description><![CDATA[ Proprietary chip-related software, Meta and other customer projects, and Vera Rubin platform details purportedly swiped ]]></description>
+        <category>cyber-crime</category>
+                <dc:creator><![CDATA[ Jessica Lyons ]]></dc:creator>
+                <enclosure url="https://image.theregister.com/?imageId=5314415&amp;width=800" type="image/jpeg" />
+                <media:thumbnail url="https://image.theregister.com/?imageId=5314415&amp;width=800" />
+            </item>
+    <item>
+        <guid isPermaLink="true">https://www.theregister.com/a/5314385</guid>
+        <link>https://www.theregister.com/security/2026/12/03/socket-polishes-rubygems-to-make-packages-nearly-flawless/5314385</link>
+        <pubDate>Thu, 03 Dec 2026 19:08:49 +0000</pubDate>
+        <title>Socket polishes RubyGems to make packages nearly flawless</title>
+        <description><![CDATA[ Not every flaw can be fixed, and not every fix is free ]]></description>
+        <category>security</category>
+                <dc:creator><![CDATA[ Thomas Claburn ]]></dc:creator>
+                <enclosure url="https://image.theregister.com/?imageId=5314401&amp;width=800" type="image/jpeg" />
+                <media:thumbnail url="https://image.theregister.com/?imageId=5314401&amp;width=800" />
+            </item>
+    <item>
+        <guid isPermaLink="true">https://www.theregister.com/a/5314246</guid>
+        <link>https://www.theregister.com/databases/2026/12/03/aws-gives-ai-coding-agents-their-own-postgresql-playgrounds/5314246</link>
+        <pubDate>Thu, 03 Dec 2026 18:48:00 +0000</pubDate>
+        <title>AWS gives AI coding agents their own PostgreSQL playgrounds</title>
+        <description><![CDATA[ Aurora previews add isolated test branches alongside managed replication into Iceberg tables for analytics ]]></description>
+        <category>databases</category>
+                <dc:modified>Thu, 03 Dec 2026 15:07:09 +0000</dc:modified>
+                <dc:creator><![CDATA[ Lindsay Clark ]]></dc:creator>
+                <enclosure url="https://image.theregister.com/?imageId=5298971&amp;width=800" type="image/jpeg" />
+                <media:thumbnail url="https://image.theregister.com/?imageId=5298971&amp;width=800" />
+            </item>
+    <item>
+        <guid isPermaLink="true">https://www.theregister.com/a/5314373</guid>
+        <link>https://www.theregister.com/science/2026/12/03/for-my-next-party-trick-ill-prove-i-qwen-read-minds/5314373</link>
+        <pubDate>Thu, 03 Dec 2026 17:51:35 +0000</pubDate>
+        <title>For my next party trick, I'll prove I, Qwen, read minds</title>
+        <description><![CDATA[ Untrained AI model can pick out thoughts from brainwaves nearly half the time ]]></description>
+        <category>science</category>
+                <dc:creator><![CDATA[ Brandon Vigliarolo ]]></dc:creator>
+                <enclosure url="https://image.theregister.com/?imageId=5314380&amp;width=800" type="image/jpeg" />
+                <media:thumbnail url="https://image.theregister.com/?imageId=5314380&amp;width=800" />
+            </item>
+    <item>
+        <guid isPermaLink="true">https://www.theregister.com/a/5314274</guid>
+        <link>https://www.theregister.com/off-prem/2026/12/03/europes-bit-barn-builders-face-six-year-wait-for-grid-connections/5314274</link>
+        <pubDate>Thu, 03 Dec 2026 17:15:00 +0000</pubDate>
+        <title>Europe's bit barn builders face six-year wait for grid connections</title>
+        <description><![CDATA[ Developers turn toward on-site generation as electricity delays derail expansion plans ]]></description>
+        <category>off-prem</category>
+                <dc:modified>Fri, 04 Dec 2026 03:02:57 +0000</dc:modified>
+                <dc:creator><![CDATA[ Dan Robinson ]]></dc:creator>
+                <enclosure url="https://image.theregister.com/?imageId=5270351&amp;width=800" type="image/jpeg" />
+                <media:thumbnail url="https://image.theregister.com/?imageId=5270351&amp;width=800" />
+            </item>
+    <item>
+        <guid isPermaLink="true">https://www.theregister.com/a/5314342</guid>
+        <link>https://www.theregister.com/personal-tech/2026/12/03/pc-and-phone-buyers-face-another-two-years-of-memory-misery/5314342</link>
+        <pubDate>Thu, 03 Dec 2026 17:05:00 +0000</pubDate>
+        <title>PC and phone buyers face another two years of memory misery</title>
+        <description><![CDATA[ IDC forecasts higher prices through 2027 as AI demand hogs supplies, sending device shipments tumbling ]]></description>
+        <category>personal tech</category>
+                <dc:modified>Thu, 03 Dec 2026 16:53:11 +0000</dc:modified>
+                <dc:creator><![CDATA[ Dan Robinson ]]></dc:creator>
+                <enclosure url="https://image.theregister.com/?imageId=263134&amp;width=800" type="image/jpeg" />
+                <media:thumbnail url="https://image.theregister.com/?imageId=263134&amp;width=800" />
+            </item>
+    <item>
+        <guid isPermaLink="true">https://www.theregister.com/a/5314346</guid>
+        <link>https://www.theregister.com/security/2026/12/03/cto-at-uk-cyber-agency-there-is-an-undisclosed-issue-with-current-cryptography-but-no-immediate-threat/5314346</link>
+        <pubDate>Thu, 03 Dec 2026 16:33:38 +0000</pubDate>
+        <title>CTO at UK cyber-agency: There IS an undisclosed issue with current cryptography, but no immediate threat</title>
+        <description><![CDATA[ Expert calms infosec's jets after a series of advisories and comments sent industry into panic mode ]]></description>
+        <category>security</category>
+                <dc:modified>Thu, 03 Dec 2026 23:09:56 +0000</dc:modified>
+                <dc:creator><![CDATA[ Connor Jones ]]></dc:creator>
+                <enclosure url="https://image.theregister.com/?imageId=5314340&amp;width=800" type="image/jpeg" />
+                <media:thumbnail url="https://image.theregister.com/?imageId=5314340&amp;width=800" />
+            </item>
+    <item>
+        <guid isPermaLink="true">https://www.theregister.com/a/5314115</guid>
+        <link>https://www.theregister.com/security/2026/12/03/amazon-watched-ai-agent-complete-a-94-action-intrusion-attempt-in-127-minutes/5314115</link>
+        <pubDate>Thu, 03 Dec 2026 16:30:00 +0000</pubDate>
+        <title>Amazon watched AI agent complete a 94-action intrusion attempt in 12.7 minutes</title>
+        <description><![CDATA[ Luckily, it was a honeypot sensor - not a real MCP server  - but it shows the threat is very, very, real ]]></description>
+        <category>security</category>
+                <dc:modified>Wed, 02 Dec 2026 23:26:59 +0000</dc:modified>
+                <dc:creator><![CDATA[ Jessica Lyons ]]></dc:creator>
+                <enclosure url="https://image.theregister.com/?imageId=5270164&amp;width=800" type="image/jpeg" />
+                <media:thumbnail url="https://image.theregister.com/?imageId=5270164&amp;width=800" />
+            </item>
+    <item>
+        <guid isPermaLink="true">https://www.theregister.com/a/5312528</guid>
+        <link>https://www.theregister.com/ai-and-ml/2026/12/03/partner-content-new-survey-data-confirms-it-vms-are-more-essential-than-ever-in-the-age-of-agentic-ai/5312528</link>
+        <pubDate>Thu, 03 Dec 2026 16:00:00 +0000</pubDate>
+        <title>New Survey Data Confirms It: VMs Are More Essential Than Ever in the Age of Agentic AI</title>
+        <description><![CDATA[ <span data-lab-font_weight_desktop="font-weight-bold" class="font-weight-bold m-font-weight-bold">PARTNER CONTENT:</span> It turns out boundaries still matter ]]></description>
+        <category>ai and ml</category>
+                <dc:modified>Mon, 30 Nov 2026 16:45:36 +0000</dc:modified>
+                <dc:creator><![CDATA[ Pankaj Gupta ]]></dc:creator>
+                <enclosure url="https://image.theregister.com/?imageId=5312532&amp;width=800" type="image/jpeg" />
+                <media:thumbnail url="https://image.theregister.com/?imageId=5312532&amp;width=800" />
+            </item>
+    <item>
+        <guid isPermaLink="true">https://www.theregister.com/a/5314320</guid>
+        <link>https://www.theregister.com/offbeat/2026/12/03/amazons-mega-order-from-blue-origin-120-new-glenn-launches/5314320</link>
+        <pubDate>Thu, 03 Dec 2026 15:28:00 +0000</pubDate>
+        <title>Amazon's mega-order from Blue Origin: 120 New Glenn launches</title>
+        <description><![CDATA[ A dedicated launchpad and a busy few years for the Bezos booster... once it gets back to the pad without blowing up ]]></description>
+        <category>offbeat</category>
+                <dc:modified>Thu, 03 Dec 2026 15:24:20 +0000</dc:modified>
+                <dc:creator><![CDATA[ Richard Speed ]]></dc:creator>
+                <enclosure url="https://image.theregister.com/?imageId=252004&amp;width=800" type="image/jpeg" />
+                <media:thumbnail url="https://image.theregister.com/?imageId=252004&amp;width=800" />
+            </item>
+    <item>
+        <guid isPermaLink="true">https://www.theregister.com/a/5314266</guid>
+        <link>https://www.theregister.com/security/2026/12/03/uk-tells-public-services-to-stop-paying-the-ransomware-racket/5314266</link>
+        <pubDate>Thu, 03 Dec 2026 14:44:00 +0000</pubDate>
+        <title>UK tells public services to stop paying the ransomware racket</title>
+        <description><![CDATA[ Critical infrastructure operators also face ban, alongside mandatory attack reporting for medium-sized and large businesses ]]></description>
+        <category>security</category>
+                <dc:modified>Thu, 03 Dec 2026 14:28:36 +0000</dc:modified>
+                <dc:creator><![CDATA[ Connor Jones ]]></dc:creator>
+                <enclosure url="https://image.theregister.com/?imageId=248400&amp;width=800" type="image/jpeg" />
+                <media:thumbnail url="https://image.theregister.com/?imageId=248400&amp;width=800" />
+            </item>
+    <item>
+        <guid isPermaLink="true">https://www.theregister.com/a/5314238</guid>
+        <link>https://www.theregister.com/cyber-crime/2026/12/03/foxconn-confirms-cyberattack-as-extortion-crew-demands-15m/5314238</link>
+        <pubDate>Thu, 03 Dec 2026 14:01:00 +0000</pubDate>
+        <title>Foxconn confirms cyberattack as extortion crew demands $15M</title>
+        <description><![CDATA[ Apple supplier insists it's business as usual as WhiteArmor claims to have swiped 55 GB of sensitive data ]]></description>
+        <category>cyber-crime</category>
+                <dc:modified>Thu, 03 Dec 2026 12:34:44 +0000</dc:modified>
+                <dc:creator><![CDATA[ Carly Page ]]></dc:creator>
+                <enclosure url="https://image.theregister.com/?imageId=230744&amp;width=800" type="image/jpeg" />
+                <media:thumbnail url="https://image.theregister.com/?imageId=230744&amp;width=800" />
+            </item>
+    <item>
+        <guid isPermaLink="true">https://www.theregister.com/a/5314232</guid>
+        <link>https://www.theregister.com/os-platforms/2026/12/03/windows-11-counts-past-9999-and-catches-intune-policies-short/5314232</link>
+        <pubDate>Thu, 03 Dec 2026 13:16:00 +0000</pubDate>
+        <title>Windows 11 counts past 9999 and catches Intune policies short</title>
+        <description><![CDATA[ Four-digit revision caps could flag updated PCs as noncompliant ]]></description>
+        <category>os platforms</category>
+                <dc:modified>Thu, 03 Dec 2026 11:54:21 +0000</dc:modified>
+                <dc:creator><![CDATA[ Richard Speed ]]></dc:creator>
+                <enclosure url="https://image.theregister.com/?imageId=1682838&amp;width=800" type="image/jpeg" />
+                <media:thumbnail url="https://image.theregister.com/?imageId=1682838&amp;width=800" />
+            </item>
+    <item>
+        <guid isPermaLink="true">https://www.theregister.com/a/5314197</guid>
+        <link>https://www.theregister.com/os-platforms/2026/12/03/old-disc-burning-driver-sends-windows-11-pcs-into-a-spin/5314197</link>
+        <pubDate>Thu, 03 Dec 2026 12:29:00 +0000</pubDate>
+        <title>Old disc-burning driver sends Windows 11 PCs into a spin</title>
+        <description><![CDATA[ October's preview update exposes VBS incompatibility, leaving affected systems stuck at boot or repeatedly restarting ]]></description>
+        <category>os platforms</category>
+                <dc:modified>Thu, 03 Dec 2026 11:03:51 +0000</dc:modified>
+                <dc:creator><![CDATA[ Richard Speed ]]></dc:creator>
+                <enclosure url="https://image.theregister.com/?imageId=252316&amp;width=800" type="image/jpeg" />
+                <media:thumbnail url="https://image.theregister.com/?imageId=252316&amp;width=800" />
+            </item>
+    <item>
+        <guid isPermaLink="true">https://www.theregister.com/a/5314203</guid>
+        <link>https://www.theregister.com/public-sector/2026/12/03/uk-social-security-system-restores-universal-credit-but-cyberattack-recovery-drags-on/5314203</link>
+        <pubDate>Thu, 03 Dec 2026 11:46:00 +0000</pubDate>
+        <title>&lt;span data-lab-text_size_desktop=&quot;44&quot; class=&quot;t44&quot;&gt;UK social security system&lt;/span&gt; restores Universal Credit, but cyberattack recovery drags on</title>
+        <description><![CDATA[ Brits regain access to online accounts as Whitehall probes suspected AI-assisted attack ]]></description>
+        <category>public sector</category>
+                <dc:modified>Thu, 03 Dec 2026 11:12:35 +0000</dc:modified>
+                <dc:creator><![CDATA[ Carly Page ]]></dc:creator>
+                <enclosure url="https://image.theregister.com/?imageId=5314211&amp;width=800" type="image/jpeg" />
+                <media:thumbnail url="https://image.theregister.com/?imageId=5314211&amp;width=800" />
+            </item>
+    <item>
+        <guid isPermaLink="true">https://www.theregister.com/a/5313940</guid>
+        <link>https://www.theregister.com/os-platforms/2026/12/03/tiny-hat-puts-old-pcs-back-in-the-game/5313940</link>
+        <pubDate>Thu, 03 Dec 2026 11:07:00 +0000</pubDate>
+        <title>Tiny Hat puts old PCs back in the game</title>
+        <description><![CDATA[ Lightweight Arch-based distro bundles retro emulators alongside tools for making your own diversions ]]></description>
+        <category>os platforms</category>
+                <dc:modified>Wed, 02 Dec 2026 16:01:27 +0000</dc:modified>
+                <dc:creator><![CDATA[ Liam Proven ]]></dc:creator>
+                <enclosure url="https://image.theregister.com/?imageId=5313947&amp;width=800" type="image/jpeg" />
+                <media:thumbnail url="https://image.theregister.com/?imageId=5313947&amp;width=800" />
+            </item>
+    <item>
+        <guid isPermaLink="true">https://www.theregister.com/a/5314101</guid>
+        <link>https://www.theregister.com/security/2026/12/03/it-guy-emailed-passwords-to-his-wife-who-promptly-lost-them-in-a-phishing-attack/5314101</link>
+        <pubDate>Thu, 03 Dec 2026 10:30:00 +0000</pubDate>
+        <title>IT guy emailed passwords to his wife, who promptly lost them in a phishing attack</title>
+        <description><![CDATA[ The company lost millions of dollars ]]></description>
+        <category>security</category>
+                <lab:kicker><![CDATA[ <a href="https://www.theregister.com/tag/Pwned/"> PWNED </a> ]]></lab:kicker>
+                <dc:modified>Wed, 02 Dec 2026 22:16:45 +0000</dc:modified>
+                <dc:creator><![CDATA[ Avram Piltch ]]></dc:creator>
+                <enclosure url="https://image.theregister.com/?imageId=5314106&amp;width=800" type="image/jpeg" />
+                <media:thumbnail url="https://image.theregister.com/?imageId=5314106&amp;width=800" />
+            </item>
+    <item>
+        <guid isPermaLink="true">https://www.theregister.com/a/5314016</guid>
+        <link>https://www.theregister.com/public-sector/2026/12/03/uk-government-promises-british-suppliers-a-bigger-slice-of-cloud-spending/5314016</link>
+        <pubDate>Thu, 03 Dec 2026 10:15:00 +0000</pubDate>
+        <title>UK government promises British suppliers a bigger slice of cloud spending</title>
+        <description><![CDATA[ Centralized purchasing returns for another outing, with US giants still dominating ]]></description>
+        <category>public sector</category>
+                <dc:modified>Wed, 02 Dec 2026 15:59:51 +0000</dc:modified>
+                <dc:creator><![CDATA[ Dan Robinson ]]></dc:creator>
+                <enclosure url="https://image.theregister.com/?imageId=1683045&amp;width=800" type="image/jpeg" />
+                <media:thumbnail url="https://image.theregister.com/?imageId=1683045&amp;width=800" />
+            </item>
+    <item>
+        <guid isPermaLink="true">https://www.theregister.com/a/5313707</guid>
+        <link>https://www.theregister.com/applications/2026/12/03/xnu-linux-macos-running-under-arm64-linux/5313707</link>
+        <pubDate>Thu, 03 Dec 2026 09:29:00 +0000</pubDate>
+        <title>XNU Linux: macOS running under Arm64 Linux</title>
+        <description><![CDATA[ Another day, another bot-assisted project breaking boundaries ]]></description>
+        <category>applications</category>
+                <dc:modified>Wed, 02 Dec 2026 10:58:18 +0000</dc:modified>
+                <dc:creator><![CDATA[ Liam Proven ]]></dc:creator>
+                <enclosure url="https://image.theregister.com/?imageId=252245&amp;width=800" type="image/jpeg" />
+                <media:thumbnail url="https://image.theregister.com/?imageId=252245&amp;width=800" />
+            </item>
+</channel>
+</rss>

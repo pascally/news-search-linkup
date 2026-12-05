@@ -116,6 +116,7 @@ One open PR at a time, branched from an up-to-date `main`. Between spec and PR, 
 - **Context:** if a task needed something that existed only in our chat, write it in the repository: rules here, steps in `docs/roadmap.md`, design in `docs/architecture.md` and `docs/components.md`, settings and runbooks in `docs/operations.md`, measurements in `docs/benchmarks.md`.
 - **Skills** are in `.agents/skills`; Claude Code reads the same files through the `.claude/skills` link. Call one by name (`$name` in Codex, `/name` in Claude Code), or read its `SKILL.md` when it is not loaded. Use `ponytail-review` before code PRs, `ponytail-audit` for the simplification pass at roadmap step 7, `show-me-your-work` for decisions, `principle-test-behavior-not-implementation` for tests, `benchmark-checklist` for performance numbers, `teach` for the Walkthrough comment and when I ask to understand a PR or a part of the system (it calls `how`, `why` and `unslop`). Others only when I ask.
 - **Reports:** start with the outcome in one sentence (done, blocked, or a question). Then at most five bullets: what changed, how it was verified, what needs me. Details go in the PR. Plain words, at most one question.
+- **Writing:** specs, PR descriptions and docs are read by someone new to the project. Use short, plain sentences that say what happens ("saved copies of real feed responses, parsed offline"), not packed phrases ("recorded bytes"). Run `unslop` on them before you stop.
 
 ## GitHub
 

@@ -33,4 +33,8 @@ None yet: Postgres, the worker and local Grafana arrive with roadmap step 3.
 
 ## Inspecting the system
 
+Step 1 parses saved feed responses offline. It adds no command, service or setting. Feed snapshots and their sources are listed in `tests/fixtures/feeds/README.md`.
+
+For each parse, a parser problem or skipped entries produce one warning with the feed URL and all reasons. Usable entries are still returned. A response with no usable entries returns no items. A clean response produces no warning. There is no warning suppression across separate parses. JSON logs and trace IDs arrive with step 3.
+
 Grafana queries, SQL inspection queries and recovery steps are added here by the PR that makes them possible.

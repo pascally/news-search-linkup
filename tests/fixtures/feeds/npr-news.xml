@@ -1,0 +1,97 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss xmlns:npr="https://www.npr.org/rss/" xmlns:nprml="https://api.npr.org/nprml" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:media="http://search.yahoo.com/mrss/" version="2.0">
+  <channel>
+    <title>NPR Topics: News</title>
+    <link>https://www.npr.org/templates/story/story.php?storyId=1001</link>
+    <description>Breaking news, top national and world stories, politics, business and culture from NPR. Catch up on demand with NPR News Now, Up First and Consider This.</description>
+    <language>en</language>
+    <copyright>Copyright 2024 NPR - For Personal Use Only</copyright>
+    <generator>Story API Shim 1.2.24</generator>
+    <lastBuildDate>Sat, 05 Dec 2026 10:52:12 -0500</lastBuildDate>
+    <image>
+      <url>https://media.npr.org/images/podcasts/primary/npr_generic_image_300.jpg?s=200</url>
+      <title>NPR Topics: News</title>
+      <link>https://www.npr.org/sections/news/</link>
+    </image>
+    <item>
+      <title>Communities in Atlanta are still recovering from the storm that hit Florida&apos;s coast</title>
+      <description>Inland communities far from the Florida coast are still recovering from flooding caused by Tropical Storm Debby.</description>
+      <pubDate>Sat, 05 Dec 2026 09:22:41 -0500</pubDate>
+      <link>https://www.npr.org/2026/12/05/nx-s1-5078415/communities-in-atlanta-are-still-recovering-from-the-storm-that-hit-floridas-coast</link>
+      <guid>https://www.npr.org/2026/12/05/nx-s1-5078415/communities-in-atlanta-are-still-recovering-from-the-storm-that-hit-floridas-coast</guid>
+      <dc:creator>Emily Jones</dc:creator>
+    </item>
+    <item>
+      <title>Florida Commissioner George Kruse on how property tax cuts impact local budgets</title>
+      <description>NPR&apos;s Eyder Peralta speaks with Manatee County Commissioner George Kruse about the budgetary impacts of a Florida constitutional amendment that cut property tax revenues.</description>
+      <pubDate>Sat, 05 Dec 2026 07:39:58 -0500</pubDate>
+      <link>https://www.npr.org/2026/12/05/nx-s1-6063625/florida-commissioner-george-kruse-on-how-property-tax-cuts-impact-local-budgets</link>
+      <guid>https://www.npr.org/2026/12/05/nx-s1-6063625/florida-commissioner-george-kruse-on-how-property-tax-cuts-impact-local-budgets</guid>
+      <dc:creator>Eyder Peralta</dc:creator>
+    </item>
+    <item>
+      <title>A Zimbabwean writer won a prestigious literary award, then came the AI allegations</title>
+      <description>The case of a Zimbabwean writer cleared of AI-writing allegations has raised questions about racial bias, the reliability of AI detectors — and who gets to define human writing.</description>
+      <pubDate>Sat, 05 Dec 2026 07:00:00 -0500</pubDate>
+      <link>https://www.npr.org/2026/12/05/nx-s1-6059422/zimbabwe-writer-literary-awards-ai-allegations-caine-atlantic</link>
+      <guid>https://www.npr.org/2026/12/05/nx-s1-6059422/zimbabwe-writer-literary-awards-ai-allegations-caine-atlantic</guid>
+      <dc:creator>Kate Bartlett</dc:creator>
+    </item>
+    <item>
+      <title>Pakistani official says 5 killed in Balochistan mine camp attack and many held hostage</title>
+      <description>Gunmen have attacked a mining camp in Balochistan, Pakistan, killing four civilians and a security force member. A top official said Saturday that about two dozen people, including foreign nationals, are still held hostage.</description>
+      <pubDate>Sat, 05 Dec 2026 05:43:08 -0500</pubDate>
+      <link>https://www.npr.org/2026/12/05/g-s1-157664/pakistani-official-says-5-killed-in-balochistan-mine-camp-attack-and-many-held-hostage</link>
+      <guid>https://www.npr.org/2026/12/05/g-s1-157664/pakistani-official-says-5-killed-in-balochistan-mine-camp-attack-and-many-held-hostage</guid>
+      <dc:creator>The Associated Press</dc:creator>
+    </item>
+    <item>
+      <title>What an expert in good neighboring wishes you&apos;d do for the folks next door</title>
+      <description>David Burton started a program to help people become better neighbors. His hot take? We don&apos;t need more &quot;good&quot; neighbors. We need engaged ones. </description>
+      <pubDate>Sat, 05 Dec 2026 05:02:00 -0500</pubDate>
+      <link>https://www.npr.org/2026/12/05/nx-s1-6060574/what-an-expert-in-good-neighboring-wishes-youd-do-for-the-folks-next-door</link>
+      <guid>https://www.npr.org/2026/12/05/nx-s1-6060574/what-an-expert-in-good-neighboring-wishes-youd-do-for-the-folks-next-door</guid>
+      <dc:creator>Marielle Segarra</dc:creator>
+    </item>
+    <item>
+      <title>The U.S. said it deported a Nicaraguan to Mexico. He actually ended up in Africa</title>
+      <description>Advocates say the case of Ruddy Centeno Morales highlights some of the pitfalls of the Trump administration&apos;s rapid deportation of migrants to countries where they have no ties.</description>
+      <pubDate>Sat, 05 Dec 2026 05:00:00 -0500</pubDate>
+      <link>https://www.npr.org/2026/12/05/g-s1-156981/trump-administration-loses-immigrant-mexico-africa</link>
+      <guid>https://www.npr.org/2026/12/05/g-s1-156981/trump-administration-loses-immigrant-mexico-africa</guid>
+      <dc:creator>Nate Perez</dc:creator>
+    </item>
+    <item>
+      <title>They tried psychedelic treatment for mental illness. They had lingering side effects</title>
+      <description>Psychedelics could transform mental health care, but some advocates and researchers say there needs to be more focus on people with persistent troubles after using these drugs.</description>
+      <pubDate>Sat, 05 Dec 2026 05:00:00 -0500</pubDate>
+      <link>https://www.npr.org/2026/12/05/nx-s1-6065496/psychedelic-side-effects</link>
+      <guid>https://www.npr.org/2026/12/05/nx-s1-6065496/psychedelic-side-effects</guid>
+      <dc:creator>Will Stone</dc:creator>
+    </item>
+    <item>
+      <title>&apos;This is an emergency.&apos; Cities brace for Medicaid cuts with disaster plans</title>
+      <description>&quot;Incident command&quot; protocols were first developed to deal with wildfires in the 1970s. Now, several cities are using them to help navigate the rollout of steep Medicaid cuts. Health coverage for 40,000 Bostonians is at stake, city officials say.</description>
+      <pubDate>Sat, 05 Dec 2026 05:00:00 -0500</pubDate>
+      <link>https://www.npr.org/2026/12/05/nx-s1-6062429/medicaid-work-boston-portland-disaster-incident-command</link>
+      <guid>https://www.npr.org/2026/12/05/nx-s1-6062429/medicaid-work-boston-portland-disaster-incident-command</guid>
+      <dc:creator>Selena Simmons-Duffin</dc:creator>
+    </item>
+    <item>
+      <title>Trump picks UN Ambassador Mike Waltz, who added a journalist to a Signal chat, as press secretary</title>
+      <description>United Nations Ambassador Mike Waltz who left a top national security post last year after he inadvertently added a journalist to a sensitive chat on Signal about strikes on Houthi rebels, will be the next White House press secretary.</description>
+      <pubDate>Sat, 05 Dec 2026 00:33:26 -0500</pubDate>
+      <link>https://www.npr.org/2026/12/05/g-s1-157657/trump-picks-un-ambassador-mike-waltz-who-added-a-journalist-to-a-signal-chat-as-press-secretary</link>
+      <guid>https://www.npr.org/2026/12/05/g-s1-157657/trump-picks-un-ambassador-mike-waltz-who-added-a-journalist-to-a-signal-chat-as-press-secretary</guid>
+      <dc:creator>The Associated Press</dc:creator>
+    </item>
+    <item>
+      <title>Nvidia&apos;s Huang said &apos;I do not recall&apos; 138 times when questioned by the House</title>
+      <description>U.S. House lawmakers released a 253-page transcript from Jensen Huang&apos;s nearly 12 hours of closed-door testimony earlier this week before his blistering Senate hearing.</description>
+      <pubDate>Fri, 04 Dec 2026 22:49:54 -0500</pubDate>
+      <link>https://www.npr.org/2026/12/04/nx-s1-6066030/jensen-huang-nvidia-house-testimony</link>
+      <guid>https://www.npr.org/2026/12/04/nx-s1-6066030/jensen-huang-nvidia-house-testimony</guid>
+      <dc:creator>John Ruwitch</dc:creator>
+    </item>
+  </channel>
+</rss>

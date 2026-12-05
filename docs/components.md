@@ -4,7 +4,7 @@ Each stage sits behind a module or a contract, so a component can be replaced wi
 
 | Stage | Choice | Main alternative | Why this one | Switch when |
 |---|---|---|---|---|
-| Discovery | RSS and Atom feeds through `feedparser` | A standard-library XML parser | Established and maintained; handles both formats and flags a malformed feed (`bozo`), so it fails alone and visibly | Feeds miss sections: add news sitemaps (below) |
+| Discovery | RSS and Atom feeds through `feedparser` 6.0.14 | A standard-library XML parser | Handles both formats and recovers entries from damaged feeds. We keep valid links and combine parser and skip reasons into one warning per parse. | Feeds miss sections: add news sitemaps (below) |
 | Fetch | `httpx`, async, with a limit per site | Scrapy | Small, enough for about 100 sites | Thousands of sites, or fetching across several machines |
 | Extraction | `trafilatura` | Per-site parsers | Good general accuracy, no setup | A key site extracts badly |
 | Queue and storage | Postgres, through a queue library (roadmap step 3 compares it with hand-written `SKIP LOCKED`) | A message broker (RabbitMQ, Kafka, SQS) | One service for data and queue, with transactions | Around 1,000 jobs a second, or several consumers reading the same events |
@@ -29,6 +29,10 @@ Postgres full-text ranking is not BM25. If ranking quality becomes a goal, the i
 Everything else in the "Switch when" column is written down, not built.
 
 ## Discovery options compared
+
+`feedparser` handles format differences, encoding and recovery. A standard-library XML parser would need separate RSS and Atom handling plus recovery code. We use `feedparser` and check its recovered URLs. The parser reports problems through its `bozo` flag and `bozo_exception` reason. A flag does not mean every entry is unusable.
+
+`feedparser` has no type annotations. Its plain import in `collect/rss.py` has one local `import-untyped` exception, approved in PR review. The cast stays at that boundary. Links are checked before they become `FeedItem` values. The rest of the application uses the typed `Source` contract.
 
 For 100 publishers averaging 50 new articles a day each. Every option still fetches each article page; this compares only how new links are found.
 
