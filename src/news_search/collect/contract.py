@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Protocol
 
-from news_search.model import FeedItem
+from news_search.model import FeedItem, FetchedPage
 
 
 class Source(Protocol):
@@ -13,5 +13,25 @@ class Source(Protocol):
         Keep entries with valid HTTP(S) article URLs, including recovered ones.
         Warn once per feed per parse with all parser and skipped-entry reasons.
         A valid feed with no skipped entries produces no warning.
+        """
+        ...
+
+
+class FetchError(Exception):
+    def __init__(
+        self, url: str, reason: str, *, status_code: int | None = None
+    ) -> None:
+        self.url = url
+        self.reason = reason
+        self.status_code = status_code
+        super().__init__(f"{url}: {reason}")
+
+
+class Fetcher(Protocol):
+    async def fetch(self, url: str) -> FetchedPage:
+        """Return HTML bytes and the final URL, or raise FetchError without retrying.
+
+        Robots rules and site limits apply to all requests and redirect hops.
+        Cancellation propagates and releases capacity.
         """
         ...

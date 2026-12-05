@@ -5,7 +5,7 @@ Each stage sits behind a module or a contract, so a component can be replaced wi
 | Stage | Choice | Main alternative | Why this one | Switch when |
 |---|---|---|---|---|
 | Discovery | RSS and Atom feeds through `feedparser` 6.0.14 | A standard-library XML parser | Handles both formats and recovers entries from damaged feeds. We keep valid links and combine parser and skip reasons into one warning per parse. | Feeds miss sections: add news sitemaps (below) |
-| Fetch | `httpx`, async, with a limit per site | Scrapy | Small, enough for about 100 sites | Thousands of sites, or fetching across several machines |
+| Fetch | `httpx`, async, with a limit per site | Scrapy | Both need custom robots and cooldown policies; HTTPX avoids crawler integration. | Broader crawling features remove more code than their integration adds |
 | Extraction | `trafilatura` | Per-site parsers | Good general accuracy, no setup | A key site extracts badly |
 | Queue and storage | Postgres, through a queue library (roadmap step 3 compares it with hand-written `SKIP LOCKED`) | A message broker (RabbitMQ, Kafka, SQS) | One service for data and queue, with transactions | Around 1,000 jobs a second, or several consumers reading the same events |
 | Index | Postgres full-text + pgvector | OpenSearch | No extra service; hybrid search in one database | Several million articles, or a need for BM25, analyzers or sharding |
@@ -45,15 +45,10 @@ For 100 publishers averaging 50 new articles a day each. Every option still fetc
 
 Every option must respect `robots.txt`, publisher terms and per-site rate limits. Finding a link grants no right to reuse the article.
 
+## Fetch options for spec 002
+
+HTTPX 0.29.0 sends requests; Protego 0.7.0 parses robots rules.
+Both options need our code for robots cache expiry, request spacing and site cooldowns.
+The [decision log](decisions.tsv) keeps the Scrapy comparison evidence and size estimates.
+
 ## Search load: what one machine holds
-
-Each search embeds the query with a small local model and runs two Postgres queries, so CPU and Postgres set the limit. With 12 cores shared with Postgres, the API and ingestion, expect a few hundred searches a second. This is an estimate until the final load test measures it.
-
-Beyond that, in order of cost:
-
-1. **Cache repeated queries** for a few seconds: news queries cluster on the same topics. Measure without the cache first, so the cache does not hide the real cost.
-2. **Fetch fewer candidates** from each index under load.
-3. **Add API instances** behind a load balancer: the API is stateless, so this is configuration, not code.
-4. **Move model inference** to batched or GPU serving when CPU cost per search dominates.
-
-Thousands of searches a second is a several-machine setup, not a target for this laptop. When the load exceeds capacity, the API must refuse quickly (HTTP 503) instead of queueing requests until every response is slow.

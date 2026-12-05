@@ -13,6 +13,7 @@ One section per step. My prompt names the step; this file holds the detail, and 
 - **Goal:** download each new article page with a limit per site, and extract its text.
 - **Done when:** recorded pages give clean text, a canonical URL and a content hash; a slow or failing site does not hold up the others.
 - **Notes:** `httpx` with timeouts, `trafilatura` ([components](components.md)). Respect `robots.txt`.
+  Two PRs: polite fetching first, then extraction with Trafilatura metadata, canonical URL and hash.
 
 ## 3. Storage, queue and worker; Compose, telemetry, local Grafana
 

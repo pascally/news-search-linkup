@@ -1,0 +1,59 @@
+import pytest
+
+from news_search.config import describe_config, load_config
+from news_search.model import FetchLimits
+
+
+def test_fetch_defaults_match_the_accepted_provisional_limits() -> None:
+    assert load_config({}).fetch == FetchLimits(
+        per_site=2,
+        total=8,
+        timeout_seconds=10,
+        max_bytes=5242880,
+        max_redirects=5,
+        min_delay_seconds=1,
+        max_retry_after_seconds=300,
+        robots_cache_seconds=86400,
+    )
+
+
+@pytest.mark.parametrize(
+    ("name", "field", "value"),
+    [
+        ("NEWS_FETCH_PER_SITE", "per_site", 3),
+        ("NEWS_FETCH_TOTAL", "total", 12),
+        ("NEWS_FETCH_TIMEOUT_SECONDS", "timeout_seconds", 2.5),
+        ("NEWS_FETCH_MAX_BYTES", "max_bytes", 1024),
+        ("NEWS_FETCH_MAX_REDIRECTS", "max_redirects", 0),
+        ("NEWS_FETCH_MIN_DELAY_SECONDS", "min_delay_seconds", 0.5),
+        ("NEWS_FETCH_MAX_RETRY_AFTER_SECONDS", "max_retry_after_seconds", 60),
+        ("NEWS_ROBOTS_CACHE_SECONDS", "robots_cache_seconds", 3600),
+    ],
+)
+def test_each_fetch_limit_is_configurable(name: str, field: str, value: float) -> None:
+    config = load_config({name: str(value)})
+    expected = describe_config(load_config({}))
+    expected[name] = value
+    assert describe_config(config) == expected
+    assert getattr(config.fetch, field) == value
+
+
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [
+        ("NEWS_FETCH_TOTAL", "0"),
+        ("NEWS_FETCH_PER_SITE", "-1"),
+        ("NEWS_FETCH_TOTAL", "1.5"),
+        ("NEWS_FETCH_MAX_BYTES", "0"),
+        ("NEWS_FETCH_MAX_REDIRECTS", "-1"),
+        ("NEWS_FETCH_TIMEOUT_SECONDS", "0"),
+        ("NEWS_FETCH_TIMEOUT_SECONDS", "nan"),
+        ("NEWS_FETCH_MIN_DELAY_SECONDS", "inf"),
+        ("NEWS_FETCH_MAX_RETRY_AFTER_SECONDS", "bad"),
+        ("NEWS_ROBOTS_CACHE_SECONDS", "86401"),
+        ("NEWS_ROBOTS_CACHE_SECONDS", ""),
+    ],
+)
+def test_invalid_fetch_limits_explain_the_setting(name: str, value: str) -> None:
+    with pytest.raises(ValueError, match=name):
+        load_config({name: value})
