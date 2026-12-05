@@ -1,0 +1,8 @@
+interface:
+  display_name: "Ponytail Review"
+  short_description: "Review a change before the PR: correctness, safety, load, tests, speed, lean."
+  default_prompt: "Use $ponytail-review on this branch's diff."
+policy:
+  allow_implicit_invocation: false
+  products:
+    - CODEX

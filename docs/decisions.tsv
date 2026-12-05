@@ -1,0 +1,10 @@
+ts	phase	decision	why	evidence	result
+2026-12-05T11:54:10Z	Scope	Text-only news search, backend focus	Rejected multimodal search: it takes time from ingestion, freshness and reliability	AGENTS.md	decided
+2026-12-05T11:54:10Z	Targets	Five targets: response time, search load, freshness, ingestion, reliability	Rejected per-stage targets: component budgets belong in each spec	AGENTS.md	estimated until measured
+2026-12-05T11:54:10Z	Relevance	Not a target; a known-item check guards against regressions	Rejected graded relevance judgments and nDCG: hours of grading for a quality the backend focus does not target	AGENTS.md	decided
+2026-12-05T11:54:10Z	Ranking	Rank fusion only, no reranker	Rejected a cross-encoder reranker: a model run on every search for a relevance the project does not target; it can be added in rank/ later	docs/components.md	decided
+2026-12-05T11:54:10Z	Discovery	RSS and Atom feeds through feedparser; news sitemaps as first extension	Rejected GDELT (median lag about two hours), a link-following crawler (6–12 hours to build) and a hand-written standard-library parser (more code to own; feedparser already flags malformed feeds)	docs/components.md	decided
+2026-12-05T11:54:10Z	Python	Python 3.14	Rejected 3.12 (security fixes only) and 3.15 (onnxruntime has no wheel for it)	https://pypi.org/project/onnxruntime/1.32.0/	decided
+2026-12-05T11:54:10Z	Code structure	One folder per stage, two processes from one image	Rejected technical layers and one service per stage	AGENTS.md	decided
+2026-12-05T11:54:10Z	Process	Specs accepted in chat, pre-PR review with ponytail-review, one open PR at a time	Rejected a heavier process with design sessions and prototypes before each choice	AGENTS.md	decided
+2026-12-05T11:54:10Z	Prompts	Short prompts; step detail in docs/roadmap.md, change requests as PR review comments	Rejected long technical prompts in chat: the transcript must read clearly	AGENTS.md	decided

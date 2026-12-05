@@ -1,0 +1,8 @@
+interface:
+  display_name: "Ponytail Audit"
+  short_description: "Audit the whole repository: bugs, risks, load, tests, speed, and what to delete."
+  default_prompt: "Use $ponytail-audit on the whole repository."
+policy:
+  allow_implicit_invocation: false
+  products:
+    - CODEX

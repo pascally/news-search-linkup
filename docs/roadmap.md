@@ -1,0 +1,61 @@
+# Roadmap
+
+One section per step. My prompt names the step; this file holds the detail, and the step's spec starts from its section. When a step teaches something a later step needs, update that later section in the same PR.
+
+## 1. RSS discovery
+
+- **Goal:** turn a handful of real news feeds into feed items, each with the time discovery first saw it.
+- **Done when:** recorded feeds parse into `FeedItem`s through `feedparser`, and a feed it flags as malformed fails alone, with a warning that names it.
+- **Notes:** choose feeds with steady volume, RSS or Atom, and record them as fixtures.
+
+## 2. Fetch and extract
+
+- **Goal:** download each new article page with a limit per site, and extract its text.
+- **Done when:** recorded pages give clean text, a canonical URL and a content hash; a slow or failing site does not hold up the others.
+- **Notes:** `httpx` with timeouts, `trafilatura` ([components](components.md)). Respect `robots.txt`.
+
+## 3. Storage, queue and worker; Compose, telemetry, local Grafana
+
+- **Goal:** ingestion runs as a long-lived worker that polls feeds every 5 minutes, queues work in Postgres and stores articles idempotently.
+- **Done when:** `docker compose up` starts Postgres, the worker and Grafana with no account. Killing the worker mid-batch and restarting loses nothing and duplicates nothing. Failures retry with backoff, then reach the dead-letter store. The metrics, traces and logs of the observability rule show in Grafana.
+- **Notes:**
+  - Before writing them, propose components for the queue (for example Procrastinate, against hand-written `SKIP LOCKED`) and for schema migrations, with estimated sizes.
+  - Poll conditionally (`ETag`, `Last-Modified`), so an unchanged feed costs one cheap request.
+  - With one worker, per-site backoff can stay in memory: no table until several workers share it.
+  - Two PRs: storage, queue and worker first, then Compose and telemetry.
+
+## 4. Embeddings and index
+
+- **Goal:** articles become searchable by their words and by their meaning.
+- **Done when:** an index consumer, fed by its own queue, embeds new articles in batches and indexes them; it writes the index and marks its jobs done in one transaction. The index rebuilds from storage without refetching. Startup refuses a vector model or dimension that does not match the index.
+- **Notes:** propose a packaged embedder (for example fastembed) against hand-written ONNX loading. Measure embedding throughput once: it sets the ingestion ceiling.
+
+## 5. Search API
+
+- **Goal:** `GET /search?q=` and `news search` return ranked articles.
+- **Done when:** a search runs word and vector retrieval, fuses the two lists by rank, and records one span per stage. Under overload, the API answers 503 quickly instead of queueing.
+- **Notes:** FastAPI, stateless, no reranker.
+
+## 6. Final measurement of the targets
+
+- **Goal:** fill the Status column of the Targets table in `AGENTS.md` with measured numbers.
+- **Done when:** `news bench` reports, at 100k indexed articles:
+  - response time and the search rate where it breaks, with ingestion running;
+  - articles ingested per second, and freshness;
+  - a crash halfway through a full replay: nothing lost or duplicated, and the time to drain.
+
+  The known-item check passes on the corpus. Results are in `docs/benchmarks.md`.
+- **Notes:**
+  - Corpus: a saved, openly licensed news corpus replayed as RSS. A candidate is [Newswire](https://huggingface.co/datasets/dell-research-harvard/newswire) (Dell Research Harvard, CC BY 4.0), through 1930. CC-NEWS has unclear reuse terms.
+  - Load: k6, with an arrival-rate ramp, then a hold at 20 searches a second.
+  - The whole run stays under one hour (Benchmarks rule).
+  - Two PRs: freeze the corpus, then measure.
+
+## 7. What was left out, scaling path, simplification pass
+
+- **Goal:** what the brief asks for: what was left out and why, and how the system would scale.
+- **Done when:**
+  - The README's "What was left out" gives each deferred item in one line, with why: for example, keeping only the most recent articles in the index.
+  - The "Switch when" column of `docs/components.md` is checked against the measured numbers.
+  - `ponytail-audit` findings are listed with the lines each fix would save; fixes need my approval.
+  - `docs/retrospective.md` says what I would simplify, and which rule would have prevented it.

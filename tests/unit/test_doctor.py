@@ -1,0 +1,55 @@
+import json
+import os
+import subprocess
+from importlib.metadata import version
+
+import pytest
+
+
+def run_doctor(level: str | None) -> subprocess.CompletedProcess[str]:
+    env = os.environ.copy()
+    env.pop("NEWS_LOG_LEVEL", None)
+    if level is not None:
+        env["NEWS_LOG_LEVEL"] = level
+    return subprocess.run(
+        ["news", "doctor"],
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=5,
+    )
+
+
+@pytest.mark.parametrize(
+    ("level", "expected"),
+    [
+        (None, "INFO"),
+        ("CRITICAL", "CRITICAL"),
+        ("DEBUG", "DEBUG"),
+        ("ERROR", "ERROR"),
+        ("INFO", "INFO"),
+        ("WARNING", "WARNING"),
+    ],
+)
+def test_doctor_reports_loaded_configuration(level: str | None, expected: str) -> None:
+    result = run_doctor(level)
+
+    assert result.returncode == 0, result.stderr
+    assert json.loads(result.stdout) == {
+        "version": version("news-search"),
+        "config": {"NEWS_LOG_LEVEL": expected},
+        "services": {},
+    }
+
+
+@pytest.mark.parametrize("level", ["INVALID", ""])
+def test_doctor_explains_how_to_fix_invalid_configuration(level: str) -> None:
+    result = run_doctor(level)
+
+    assert result.returncode != 0
+    payload: dict[str, str] = json.loads(result.stdout)
+    message = payload["error"]
+    assert "NEWS_LOG_LEVEL" in message
+    assert repr(level) in message
+    assert "set" in message.lower() and "INFO" in message
