@@ -11,7 +11,8 @@ ROOT = Path(__file__).resolve().parents[2] / "src/news_search"
 ALLOWED = {
     "cli": {"cli", "config", "wiring"},
     "collect": {"model", "collect.contract"},
-    "wiring": {"wiring", "collect", "config", "model"},
+    "process": {"model", "process.canonical_url", "process.dedup"},
+    "wiring": {"wiring", "collect", "config", "model", "process"},
 }
 
 

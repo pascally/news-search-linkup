@@ -169,7 +169,7 @@ The parser keeps usable entries even when the feed has a parsing problem. A resp
 
 ## Fetching one article, built in step 2 PR 1
 
-Green types are new in this PR. `FetchedPage` is the HTTP result; `Article` extraction belongs to the next PR. Fetch settings are immutable values parsed at the configuration edge.
+Green types were added in step 2 PR 1. `FetchedPage` is the HTTP result. Article extraction is described below. Settings are immutable values parsed at the configuration edge.
 
 ```mermaid
 classDiagram
@@ -193,6 +193,7 @@ classDiagram
         +str log_level
         +str fetch_user_agent
         +FetchLimits fetch
+        +int extract_concurrency
     }
     class FetchError {
         +str url
@@ -254,7 +255,65 @@ Missing robots files are cached as empty rules. Other robots failures block the 
 
 Robots freshness is checked again after every wait. Cache age starts when the robots response arrives. Parsing and permission checks run through `asyncio.to_thread`, with at most `NEWS_FETCH_TOTAL` jobs at once. Cancelling one waits for its thread to finish before releasing that CPU slot. If rules expire during this work, or required spacing is longer than their remaining lifetime, the fetch fails with a cache reason. It never uses expired permission or refreshes forever.
 
-`wiring/ingest.py` selects the HTTP implementation and owns the client lifetime. Its caller supplies `config.fetch_user_agent`, which identifies every request and selects robots rules. The default contact URL points to the owner's public profile. Stages can import their own contract and the shared model. Only wiring and tests import implementations. No extraction pipeline or worker is added here.
+`wiring/ingest.py` selects the HTTP implementation and owns the client lifetime. Its caller supplies `config.fetch_user_agent`, which identifies every request and selects robots rules. The default contact URL points to the owner's public profile. Stages can import their own contract and the shared model. Only wiring and tests import contract implementations. The durable worker arrives in step 3.
+
+## Extracting one article, built in step 2 PR 2
+
+Green marks the new article and processing functions. `Article.title` can be absent. Article text is required. The feed URL and discovery time come from the original `FeedItem`.
+
+```mermaid
+classDiagram
+    class Article {
+        <<frozen dataclass>>
+        +str? title
+        +str text
+        +str canonical_url
+        +str content_hash
+        +str feed_url
+        +datetime first_seen_at
+    }
+    class Processing {
+        <<plain functions>>
+        +extract(page, item) Article
+        +canonical_url(metadata_url, final_url) str
+        +content_hash(text) str
+    }
+    FetchedPage --> Processing : HTML and final URL
+    FeedItem --> Processing : discovery context
+    Processing --> Article : returns
+    style Article fill:#E1F5EE,stroke:#0F6E56
+    style Processing fill:#E1F5EE,stroke:#0F6E56
+```
+
+```mermaid
+sequenceDiagram
+    participant C as Caller
+    box rgb(225,245,238) New in step 2 PR 2
+        participant B as Bounded callable from wiring
+        participant E as Extraction functions in a thread
+    end
+    participant T as Trafilatura
+    C->>B: FetchedPage and original FeedItem
+    B->>B: wait for an extraction slot
+    B->>E: asyncio.to_thread with caller context
+    E->>T: HTML bytes, metadata enabled, comments disabled
+    T-->>E: text, title and metadata URL
+    alt usable text
+        E->>E: validate URL, fall back to final URL, strip fragment
+        E->>E: hash text after line-ending and outer-whitespace normalization
+        E-->>B: frozen Article with discovery context
+        B-->>C: Article
+    else no usable text
+        E-->>B: ExtractionError with page URL
+        B->>B: log warning with source and reason
+        B-->>C: ExtractionError
+    end
+    Note over B,E: release slot after the thread exits, even on repeated cancellation
+```
+
+`process/extract.py` is synchronous CPU work. It calls Trafilatura's `bare_extraction`, which returns plain text without a metadata header. Metadata supplies the title and URL. Small functions in the same folder validate the URL and compute SHA-256. These functions do no network I/O and store nothing.
+
+`build_extractor` creates one callable with a shared semaphore. Its calls run extraction in threads and propagate the calling context. A cancelled call keeps its slot until the running thread exits. A new callable has its own limit. Replaying saved pages through a new callable gives the same article values and keys. No pipeline, storage or retry policy is added here.
 
 ## Stages and contracts
 
@@ -262,7 +321,7 @@ Robots freshness is checked again after every wait. Cache age starts when the ro
 | --- | --- |
 | Discovery, built in step 1 | `Source.parse` turns response bytes into `FeedItem` values. `RssSource` handles RSS and Atom. News sitemaps are the expected second implementation. |
 | Fetch, built in step 2 PR 1 | `Fetcher.fetch` returns a `FetchedPage` or raises `FetchError`. HTTPX and Protego implement the fetching policy. |
-| Process | Plain functions extract the article, canonicalize its URL, and compute its deduplication key. |
+| Process, built in step 2 PR 2 | Plain functions produce an immutable Article from a fetched page and discovery context. Wiring runs them in bounded threads. |
 | Embed | Embedder protocol shared by both paths turns a batch of texts into local vectors tied to a model and dimension. |
 | Store | Concrete Postgres queues (fetch and index) and article store. The article store is the source of truth for rebuilding the index. |
 | Index | Index protocol writes the searchable representation and returns separate ordered lexical and vector lists. |

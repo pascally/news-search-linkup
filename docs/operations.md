@@ -25,6 +25,7 @@ Run once, when the repository is created:
 | `NEWS_FETCH_MIN_DELAY_SECONDS` | `1` | Minimum time between request starts to the same hostname |
 | `NEWS_FETCH_MAX_RETRY_AFTER_SECONDS` | `300` | Maximum pause taken from one 429 or 503 response |
 | `NEWS_ROBOTS_CACHE_SECONDS` | `86400` | Robots cache lifetime, at most 24 hours |
+| `NEWS_EXTRACT_CONCURRENCY` | `2` | Maximum extraction jobs running in threads through one processor |
 
 `.env.example` lists the settings with their defaults.
 
@@ -69,3 +70,17 @@ The longer of our configured minimum and a known `Crawl-delay` spaces requests. 
 A 429 or 503 can pause all new requests to that hostname through `Retry-After`. Seconds and HTTP dates are accepted. Past dates mean no extra pause. The configured maximum caps long pauses. An invalid value appears in the fetch failure. The failed article is not retried. The worker will own retries in step 3.
 
 `FetchError` carries the URL, reason and optional HTTP status. Each failed public fetch logs one warning naming its source. Cancellation releases network capacity and propagates to the caller. If robots work is already running in a thread, cancellation waits for it to finish before releasing its CPU slot. State is local to this fetcher instance; it is not preserved across restarts. JSON logging, traces and dead letters arrive with step 3.
+
+## Article extraction
+
+Step 2's second PR adds extraction functions and a callable made by `build_extractor(config.extract_concurrency, logger)`. Create that callable once and reuse it for all articles in a worker. It accepts a `FetchedPage` and its original `FeedItem`. The worker itself arrives in step 3.
+
+Trafilatura 2.4.0 reads the saved HTML bytes without fetching other resources. It supplies the article text, title and metadata URL. Reader comments are disabled. The title can be absent, represented by `None`. Missing or blank article text raises `ExtractionError`. The bounded callable logs one warning with the page URL and reason, then propagates the failure.
+
+The metadata URL is resolved against the final response URL. A missing or invalid HTTP or HTTPS URL falls back to that response URL. Fragments are removed and query strings are kept. Trafilatura can discard or normalize metadata before returning it; extraction uses its returned value rather than parsing the HTML again.
+
+The content hash is SHA-256 of UTF-8 text after converting CRLF and CR line endings to LF and trimming surrounding whitespace. Interior spaces are kept. The returned `Article` retains the extracted text, feed URL and original discovery time. Its fields cannot be changed.
+
+Extraction runs through `asyncio.to_thread`, so the event loop remains available and the calling context follows the work. The configured concurrency must be a positive integer. Cancellation waits for a running thread to finish before releasing its slot, including when cancelled again. Cancelling queued work starts no extraction. CPU and memory capacity remain unmeasured; the default is provisional.
+
+Saved pages and their sources are in `tests/fixtures/pages/README.md`. Replaying them with a new processor produces the same articles and content keys. Storage, retries and the crash-and-restart worker check arrive in step 3.
