@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>Example news</title><link>https://example.test/</link><description>Test feed</description>
+    <item><title>Markets & economy</title><link>https://example.test/one</link></item>
+    <item><title>No link</title></item>
+    <item><title>Unsupported scheme</title><link>ftp://example.test/file</link></item>
+    <item><title>Another article</title><link>https://example.test/two</link></item>
+  </channel>
+</rss>

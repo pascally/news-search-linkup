@@ -2,7 +2,7 @@
 
 The Linkup take-home asks for ranked news results for a text query. The backend focuses on getting fresh articles into the index, returning results with predictable latency, and exposing failures through traces. See the [targets](../AGENTS.md#targets) and the [components](components.md).
 
-Four diagrams describe the system. The PR that changes a type, a table or one of these flows updates the matching diagram. A diagram marked *planned* shows the intended design until the step that builds it replaces it with what was built.
+The diagrams describe the system. A PR that changes a type, table or flow updates its diagram. A diagram marked *planned* shows a future step.
 
 ## Context (planned)
 
@@ -117,13 +117,61 @@ sequenceDiagram
 
 ## Data model
 
-Added by roadmap step 1 with the first shared types, and updated by every step that adds a type or a contract. Tables appear with step 3, as an ER diagram.
+Step 1 adds the types below. Green marks what this step builds. Tables arrive in step 3.
+
+```mermaid
+classDiagram
+    class FeedItem {
+        <<frozen dataclass>>
+        +str url
+        +str feed_url
+        +datetime first_seen_at
+    }
+    class Source {
+        <<Protocol>>
+        +parse(content, feed_url, first_seen_at) tuple~FeedItem~
+    }
+    class RssSource {
+        +Logger logger
+        +parse(content, feed_url, first_seen_at) tuple~FeedItem~
+    }
+    Source <|.. RssSource
+    Source --> FeedItem : returns
+    RssSource --> FeedItem : creates
+    style FeedItem fill:#E1F5EE,stroke:#0F6E56
+    style Source fill:#E1F5EE,stroke:#0F6E56
+    style RssSource fill:#E1F5EE,stroke:#0F6E56
+```
+
+`Source.parse` takes response bytes and two keyword arguments, `feed_url` and `first_seen_at`. The caller supplies the discovery time in UTC. An in-memory stream stops `feedparser` from treating the bytes as a filename. The parser does no file or network I/O and keeps no state between calls. It returns an immutable tuple of immutable items. Step 3 will preserve the first discovery time across polls and restarts.
+
+The URL check runs on links returned by `feedparser`, which may normalize their syntax. It accepts HTTP and HTTPS links with a host and a valid port. It rejects whitespace and control characters. It does not canonicalize URLs or deduplicate articles.
+
+```mermaid
+sequenceDiagram
+    participant C as Caller
+    box rgb(225,245,238) New in step 1
+        participant S as RssSource
+    end
+    participant P as feedparser
+    participant L as Injected logger
+    C->>S: parse(response bytes, feed URL, UTC discovery time)
+    S->>P: parse response through in-memory stream
+    P-->>S: entries and any parser problem
+    S->>S: keep valid HTTP(S) links, collect skip reasons
+    opt parser problem or skipped entries
+        S->>L: one warning with feed URL and every reason
+    end
+    S-->>C: tuple of FeedItems, possibly empty
+```
+
+The parser keeps usable entries even when the feed has a parsing problem. A response with no usable entries returns an empty tuple. Each parse logs at most one warning. A clean parse logs none. The injected logger uses the application's logging configuration. JSON logs and trace IDs arrive with telemetry in step 3.
 
 ## Stages and contracts
 
 | Stage | Planned interface |
 | --- | --- |
-| Discovery | Source protocol emits `FeedItem` values. RSS is the first implementation; news sitemaps are the expected second. |
+| Discovery, built in step 1 | `Source.parse` turns response bytes into `FeedItem` values. `RssSource` handles RSS and Atom. News sitemaps are the expected second implementation. |
 | Fetch | Fetcher protocol returns page content for extraction. |
 | Process | Plain functions extract the article, canonicalize its URL, and compute its deduplication key. |
 | Embed | Embedder protocol shared by both paths turns a batch of texts into local vectors tied to a model and dimension. |

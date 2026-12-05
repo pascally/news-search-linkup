@@ -5,7 +5,7 @@ One section per step. My prompt names the step; this file holds the detail, and 
 ## 1. RSS discovery
 
 - **Goal:** turn a handful of real news feeds into feed items, each with the time discovery first saw it.
-- **Done when:** recorded feeds parse into `FeedItem`s through `feedparser`, and a feed it flags as malformed fails alone, with a warning that names it.
+- **Done when:** saved RSS and Atom responses produce usable `FeedItem`s offline, with one warning per feed when needed and failures isolated.
 - **Notes:** choose feeds with steady volume, RSS or Atom, and record them as fixtures.
 
 ## 2. Fetch and extract
