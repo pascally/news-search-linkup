@@ -53,7 +53,7 @@ The [decision log](decisions.tsv) keeps the Scrapy comparison evidence and size 
 
 ## Extraction for spec 002
 
-Trafilatura's `bare_extraction` returns text and metadata together. We enable metadata and disable reader comments. Plain functions validate the returned URL and hash the text. Per-site parsers would need separate selectors and maintenance for every publisher. No extraction accuracy or throughput benchmark is claimed here.
+Trafilatura's `bare_extraction` returns text and metadata together. We enable metadata and disable reader comments. Plain functions validate the returned URL and hash the text. `extract(page)` returns page-derived content; wiring adds the feed context. Per-site parsers would need separate selectors and maintenance for every publisher. No extraction accuracy or throughput benchmark is claimed here.
 
 `build_extractor` in wiring runs these functions through `asyncio.to_thread`. Each returned callable shares one concurrency limit across its calls. Reuse it for the worker lifetime. Extraction has no second implementation or new protocol.
 

@@ -259,10 +259,17 @@ Robots freshness is checked again after every wait. Cache age starts when the ro
 
 ## Extracting one article, built in step 2 PR 2
 
-Green marks the new article and processing functions. `Article.title` can be absent. Article text is required. The feed URL and discovery time come from the original `FeedItem`.
+Green marks the new types and processing functions. `ExtractedContent` contains only data from the page. Wiring adds the feed URL and discovery time from the original `FeedItem` to build the `Article`. The title can be absent. Article text is required.
 
 ```mermaid
 classDiagram
+    class ExtractedContent {
+        <<frozen dataclass>>
+        +str? title
+        +str text
+        +str canonical_url
+        +str content_hash
+    }
     class Article {
         <<frozen dataclass>>
         +str? title
@@ -274,15 +281,23 @@ classDiagram
     }
     class Processing {
         <<plain functions>>
-        +extract(page, item) Article
+        +extract(page) ExtractedContent
         +canonical_url(metadata_url, final_url) str
         +content_hash(text) str
     }
+    class Wiring {
+        <<functions>>
+        +build_extractor(concurrency, logger) Callable
+    }
     FetchedPage --> Processing : HTML and final URL
-    FeedItem --> Processing : discovery context
-    Processing --> Article : returns
+    Processing --> ExtractedContent : returns
+    ExtractedContent --> Wiring : page content
+    FeedItem --> Wiring : discovery context
+    Wiring --> Article : builds
+    style ExtractedContent fill:#E1F5EE,stroke:#0F6E56
     style Article fill:#E1F5EE,stroke:#0F6E56
     style Processing fill:#E1F5EE,stroke:#0F6E56
+    style Wiring fill:#E1F5EE,stroke:#0F6E56
 ```
 
 ```mermaid
@@ -295,13 +310,14 @@ sequenceDiagram
     participant T as Trafilatura
     C->>B: FetchedPage and original FeedItem
     B->>B: wait for an extraction slot
-    B->>E: asyncio.to_thread with caller context
+    B->>E: asyncio.to_thread with page and caller context
     E->>T: HTML bytes, metadata enabled, comments disabled
     T-->>E: text, title and metadata URL
     alt usable text
         E->>E: validate URL, fall back to final URL, strip fragment
         E->>E: hash text after line-ending and outer-whitespace normalization
-        E-->>B: frozen Article with discovery context
+        E-->>B: frozen ExtractedContent from page
+        B->>B: combine content with original FeedItem
         B-->>C: Article
     else no usable text
         E-->>B: ExtractionError with page URL
@@ -311,9 +327,9 @@ sequenceDiagram
     Note over B,E: release slot after the thread exits, even on repeated cancellation
 ```
 
-`process/extract.py` is synchronous CPU work. It calls Trafilatura's `bare_extraction`, which returns plain text without a metadata header. Metadata supplies the title and URL. Small functions in the same folder validate the URL and compute SHA-256. These functions do no network I/O and store nothing.
+`process/extract.py` is synchronous CPU work. It takes only a fetched page and returns immutable `ExtractedContent`. It has no dependency on feeds or `Article`. It calls Trafilatura's `bare_extraction`, which returns plain text without a metadata header. Metadata supplies the title and URL. Small functions in the same folder validate the URL and compute SHA-256. These functions do no network I/O and store nothing.
 
-`build_extractor` creates one callable with a shared semaphore. Its calls run extraction in threads and propagate the calling context. A cancelled call keeps its slot until the running thread exits. A new callable has its own limit. Replaying saved pages through a new callable gives the same article values and keys. No pipeline, storage or retry policy is added here.
+`build_extractor` creates one callable with a shared semaphore. Its calls run extraction in threads and propagate the calling context. Wiring combines the extracted content with the original feed item after the thread returns. A cancelled call keeps its slot until the running thread exits. A new callable has its own limit. Replaying saved pages through a new callable gives the same article values and keys. No pipeline, storage or retry policy is added here.
 
 ## Stages and contracts
 
@@ -321,7 +337,7 @@ sequenceDiagram
 | --- | --- |
 | Discovery, built in step 1 | `Source.parse` turns response bytes into `FeedItem` values. `RssSource` handles RSS and Atom. News sitemaps are the expected second implementation. |
 | Fetch, built in step 2 PR 1 | `Fetcher.fetch` returns a `FetchedPage` or raises `FetchError`. HTTPX and Protego implement the fetching policy. |
-| Process, built in step 2 PR 2 | Plain functions produce an immutable Article from a fetched page and discovery context. Wiring runs them in bounded threads. |
+| Process, built in step 2 PR 2 | Plain functions produce immutable ExtractedContent from a fetched page. Wiring runs them in bounded threads and adds discovery context to build the Article. |
 | Embed | Embedder protocol shared by both paths turns a batch of texts into local vectors tied to a model and dimension. |
 | Store | Concrete Postgres queues (fetch and index) and article store. The article store is the source of truth for rebuilding the index. |
 | Index | Index protocol writes the searchable representation and returns separate ordered lexical and vector lists. |

@@ -16,6 +16,14 @@ class FetchedPage:
 
 
 @dataclass(frozen=True)
+class ExtractedContent:
+    title: str | None
+    text: str
+    canonical_url: str
+    content_hash: str
+
+
+@dataclass(frozen=True)
 class Article:
     title: str | None
     text: str

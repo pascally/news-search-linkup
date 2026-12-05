@@ -26,7 +26,7 @@ When a site returns 429 or 503, report a fetch failure without retrying the arti
 
 Use a pinned version of `trafilatura` to extract article text. Take the title and canonical URL from its metadata. Disable reader comments. Resolve the metadata URL against the final response URL. If it is missing or is not a valid HTTP or HTTPS URL, use the final response URL. Remove the fragment and keep the query string.
 
-Return a frozen `Article` with its title, text, canonical URL and content hash. Keep the feed URL and original `first_seen_at`. Hash the extracted text with SHA-256 after normalizing line endings and trimming surrounding whitespace. Missing article text is an extraction failure. Run extraction through `asyncio.to_thread` with the configured concurrency limit.
+`extract(page)` returns frozen `ExtractedContent` with the title, text, canonical URL and content hash. It knows nothing about feeds. Wiring combines that content with the original `FeedItem` to build a frozen `Article`, preserving the feed URL and `first_seen_at`. Hash the extracted text with SHA-256 after normalizing line endings and trimming surrounding whitespace. Missing article text is an extraction failure. Run extraction through `asyncio.to_thread` with the configured concurrency limit.
 
 ## Settings
 
@@ -65,7 +65,7 @@ Feed polling, article retries, retry backoff, queues, storage and telemetry setu
 
 | Command | Expected result |
 |---|---|
-| `uv run --offline --no-sync pytest -q tests/unit/test_process.py` | Saved copies of real article pages produce the expected text without navigation, footers or reader comments. Their sources are recorded. The title and canonical URL come from Trafilatura's metadata. Tests cover missing and invalid metadata URLs, redirects, fragments and query strings. Identical extracted text gives the same hash; changed text gives a different hash. Empty extraction fails explicitly. Article values retain their discovery context and cannot be changed. Extraction does not block the event loop or exceed its concurrency limit. |
+| `uv run --offline --no-sync pytest -q tests/unit/test_process.py tests/unit/test_extract_wiring.py` | Saved copies of real article pages produce the expected text without navigation, footers or reader comments. Their sources are recorded. The title and canonical URL come from Trafilatura's metadata. Tests cover missing and invalid metadata URLs, redirects, fragments and query strings. Identical extracted text gives the same hash; changed text gives a different hash. Empty extraction fails explicitly. Extraction tests need only a page. Wiring builds immutable articles with their original discovery context. Extraction does not block the event loop or exceed its concurrency limit. |
 | `uv run --offline --no-sync pytest -q tests/unit/test_config.py` | The extraction concurrency setting can be changed. Invalid values fail explicitly. |
 | `make check` | All checks pass, including the fetching tests from PR 1 and import rules for the new extraction code. |
 

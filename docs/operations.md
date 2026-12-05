@@ -75,6 +75,8 @@ A 429 or 503 can pause all new requests to that hostname through `Retry-After`. 
 
 Step 2's second PR adds extraction functions and a callable made by `build_extractor(config.extract_concurrency, logger)`. Create that callable once and reuse it for all articles in a worker. It accepts a `FetchedPage` and its original `FeedItem`. The worker itself arrives in step 3.
 
+`extract(page)` returns `ExtractedContent` with only the page's title, text, canonical URL and content hash. It accepts no feed item. After the thread returns, the bounded callable combines that content with the original `FeedItem` to build the `Article`.
+
 Trafilatura 2.4.0 reads the saved HTML bytes without fetching other resources. It supplies the article text, title and metadata URL. Reader comments are disabled. The title can be absent, represented by `None`. Missing or blank article text raises `ExtractionError`. The bounded callable logs one warning with the page URL and reason, then propagates the failure.
 
 The metadata URL is resolved against the final response URL. A missing or invalid HTTP or HTTPS URL falls back to that response URL. Fragments are removed and query strings are kept. Trafilatura can discard or normalize metadata before returning it; extraction uses its returned value rather than parsing the HTML again.

@@ -59,4 +59,5 @@ One section per step. My prompt names the step; this file holds the detail, and 
   - The README's "What was left out" gives each deferred item in one line, with why: for example, keeping only the most recent articles in the index.
   - The "Switch when" column of `docs/components.md` is checked against the measured numbers.
   - `ponytail-audit` findings are listed with the lines each fix would save; fixes need my approval.
+  - Review the duplicate URL validation in `process/canonical_url.py` and `collect/rss.py`. Share one helper in this pass, as requested in PR #3.
   - `docs/retrospective.md` says what I would simplify, and which rule would have prevented it.

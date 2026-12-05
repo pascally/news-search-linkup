@@ -38,9 +38,17 @@ def build_extractor(
 
     async def process(page: FetchedPage, item: FeedItem) -> Article:
         async with limit:
-            work = asyncio.create_task(asyncio.to_thread(extract, page, item))
+            work = asyncio.create_task(asyncio.to_thread(extract, page))
             try:
-                return await asyncio.shield(work)
+                content = await asyncio.shield(work)
+                return Article(
+                    title=content.title,
+                    text=content.text,
+                    canonical_url=content.canonical_url,
+                    content_hash=content.content_hash,
+                    feed_url=item.feed_url,
+                    first_seen_at=item.first_seen_at,
+                )
             except asyncio.CancelledError:
                 # The thread keeps running after cancellation and still owns its slot.
                 finished = asyncio.gather(work, return_exceptions=True)

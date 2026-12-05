@@ -45,6 +45,15 @@ def test_shared_model_has_no_project_dependencies() -> None:
         assert not name.startswith("news_search"), f"model.py imports {name}"
 
 
+def test_processing_does_not_depend_on_feed_context() -> None:
+    for source in (ROOT / "process").rglob("*.py"):
+        for name in imports(source):
+            assert name not in {
+                "news_search.model.FeedItem",
+                "news_search.model.Article",
+            }, f"{source} imports {name}"
+
+
 def test_only_wiring_imports_source_implementations() -> None:
     for source in ROOT.rglob("*.py"):
         if source.relative_to(ROOT).parts[0] == "wiring":
