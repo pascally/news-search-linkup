@@ -1,6 +1,7 @@
 from collections.abc import Mapping
 from dataclasses import dataclass
 from math import isfinite
+from urllib.parse import urlsplit
 
 from news_search.model import FetchLimits
 
@@ -13,6 +14,12 @@ class Config:
     fetch_user_agent: str
     fetch: FetchLimits
     extract_concurrency: int
+    database_url: str
+    search_database_url: str
+    feed_urls: tuple[str, ...]
+    poll_seconds: float
+    worker_concurrency: int
+    db_timeout_seconds: float
 
 
 def describe_config(config: Config) -> dict[str, str | int | float]:
@@ -20,6 +27,12 @@ def describe_config(config: Config) -> dict[str, str | int | float]:
     return {
         "NEWS_LOG_LEVEL": config.log_level,
         "NEWS_EXTRACT_CONCURRENCY": config.extract_concurrency,
+        "NEWS_DATABASE_URL": _public_url(config.database_url),
+        "NEWS_SEARCH_DATABASE_URL": _public_url(config.search_database_url),
+        "NEWS_FEED_URLS": ",".join(config.feed_urls),
+        "NEWS_POLL_SECONDS": config.poll_seconds,
+        "NEWS_WORKER_CONCURRENCY": config.worker_concurrency,
+        "NEWS_DB_TIMEOUT_SECONDS": config.db_timeout_seconds,
         "NEWS_FETCH_USER_AGENT": config.fetch_user_agent,
         "NEWS_FETCH_PER_SITE": limits.per_site,
         "NEWS_FETCH_TOTAL": limits.total,
@@ -30,6 +43,30 @@ def describe_config(config: Config) -> dict[str, str | int | float]:
         "NEWS_FETCH_MAX_RETRY_AFTER_SECONDS": limits.max_retry_after_seconds,
         "NEWS_ROBOTS_CACHE_SECONDS": limits.robots_cache_seconds,
     }
+
+
+def _url(value: str, name: str, schemes: set[str]) -> str:
+    try:
+        parts = urlsplit(value)
+        _ = parts.port
+        if (
+            parts.scheme not in schemes
+            or not parts.hostname
+            or any(char.isspace() for char in value)
+        ):
+            raise ValueError("invalid scheme or host")
+    except ValueError as exc:
+        raise ValueError(
+            f"Invalid {name}. Set a URL with a host and valid port."
+        ) from exc
+    return value
+
+
+def _public_url(value: str) -> str:
+    parts = urlsplit(value)
+    return parts._replace(
+        netloc=parts.netloc.rsplit("@", 1)[-1], query="", fragment=""
+    ).geturl()
 
 
 def _number(
@@ -89,10 +126,31 @@ def load_config(env: Mapping[str, str]) -> Config:
             "without leading or trailing whitespace."
         )
     defaults = FetchLimits()
+    database_url = _url(
+        env.get("NEWS_DATABASE_URL", "postgresql://news:news@localhost:5432/news"),
+        "NEWS_DATABASE_URL",
+        {"postgresql", "postgres"},
+    )
     return Config(
         log_level=level,
         fetch_user_agent=user_agent,
         extract_concurrency=_integer(env, "NEWS_EXTRACT_CONCURRENCY", 2),
+        database_url=database_url,
+        search_database_url=_url(
+            env.get("NEWS_SEARCH_DATABASE_URL", database_url),
+            "NEWS_SEARCH_DATABASE_URL",
+            {"postgresql", "postgres"},
+        ),
+        feed_urls=tuple(
+            dict.fromkeys(
+                _url(value.strip(), "NEWS_FEED_URLS", {"https", "http"})
+                for value in env.get("NEWS_FEED_URLS", "").split(",")
+                if value.strip()
+            )
+        ),
+        poll_seconds=_number(env, "NEWS_POLL_SECONDS", 300),
+        worker_concurrency=_integer(env, "NEWS_WORKER_CONCURRENCY", 8),
+        db_timeout_seconds=_number(env, "NEWS_DB_TIMEOUT_SECONDS", 10),
         fetch=FetchLimits(
             per_site=_integer(env, "NEWS_FETCH_PER_SITE", defaults.per_site),
             total=_integer(env, "NEWS_FETCH_TOTAL", defaults.total),

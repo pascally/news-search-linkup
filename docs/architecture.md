@@ -179,11 +179,20 @@ classDiagram
     }
     class HttpFetcher {
         +fetch(url) FetchedPage
+        +fetch_feed(url, etag, last_modified) FetchedFeed
     }
     class FetchedPage {
         <<frozen dataclass>>
         +str url
         +bytes content
+    }
+    class FetchedFeed {
+        <<frozen dataclass>>
+        +str url
+        +bytes content
+        +int status
+        +str? etag
+        +str? last_modified
     }
     class FetchLimits {
         <<frozen dataclass>>
@@ -204,10 +213,12 @@ classDiagram
     HttpFetcher --> FetchLimits : receives
     Config --> FetchLimits : contains
     Fetcher --> FetchedPage : returns
+    HttpFetcher --> FetchedFeed : returns from feed download
     Fetcher --> FetchError : raises
     style Fetcher fill:#E1F5EE,stroke:#0F6E56
     style HttpFetcher fill:#E1F5EE,stroke:#0F6E56
     style FetchedPage fill:#E1F5EE,stroke:#0F6E56
+    style FetchedFeed fill:#E1F5EE,stroke:#0F6E56
     style FetchLimits fill:#E1F5EE,stroke:#0F6E56
     style Config fill:#E1F5EE,stroke:#0F6E56
     style FetchError fill:#E1F5EE,stroke:#0F6E56
@@ -250,6 +261,8 @@ sequenceDiagram
 ```
 
 The cache key includes scheme, hostname and port. Admission state is shared by hostname, so robots requests and redirect hops obey the same pacing and pauses as articles. Waiting for time or capacity does not increment the global active count. The deadline begins after admission and covers connection, headers and the full body of one HTTP request. Each redirect hop is a separate request.
+
+Each internal download has an explicit kind: `article`, `robots` or `feed`. That kind selects content types and whether a 304 is accepted. Conditional headers are separate request data. An empty header dictionary does not change the download kind.
 
 Missing robots files are cached as empty rules. Other robots failures block the article. The longest known crawl delay for a hostname applies, including during robots refreshes. Cooldowns never shrink when another in-flight response asks for a shorter pause. All this state lives in one fetcher instance and disappears on restart. The worker and durable retries arrive in step 3.
 
@@ -343,3 +356,84 @@ sequenceDiagram
 | Index | Index protocol writes the searchable representation and returns separate ordered lexical and vector lists. |
 | Query and rank | Plain functions parse queries and fuse by rank. No reranker: relevance is not a target. One can be added in `rank/` later without touching the index or ingestion. |
 | Pipelines and wiring | Pipelines order the stages and open their spans. Per-path wiring selects implementations from configuration. |
+
+## Storage and pipeline, built in step 3 PR 1
+
+Green marks the new tables and queue flow. Procrastinate owns its jobs, events, locks and worker tables. A discovery's article ID is null until storage completes it.
+
+```mermaid
+erDiagram
+    feeds {
+        text url PK
+        text etag
+        text last_modified
+    }
+    discoveries {
+        text url PK
+        text feed_url
+        timestamptz first_seen_at
+        bigint article_id FK
+    }
+    articles {
+        bigint id PK
+        text canonical_url UK
+        text title
+        text text
+        text content_hash
+        text feed_url
+        timestamptz first_seen_at
+    }
+    procrastinate_jobs {
+        bigint id PK
+        text queue_name
+        text task_name
+        jsonb args
+        timestamptz scheduled_at
+        text status
+    }
+    articles o|--o{ discoveries : completes
+    style feeds fill:#E1F5EE,stroke:#0F6E56
+    style discoveries fill:#E1F5EE,stroke:#0F6E56
+    style articles fill:#E1F5EE,stroke:#0F6E56
+    style procrastinate_jobs fill:#E1F5EE,stroke:#0F6E56
+```
+
+```mermaid
+sequenceDiagram
+    participant P as Procrastinate worker
+    box rgb(225,245,238) New in step 3 PR 1
+        participant F as Feed polling
+        participant S as Postgres storage
+        participant IQ as Index queue
+    end
+    participant H as Shared HTTP fetcher
+    Note over P,S: Procrastinate and storage share one Psycopg connection pool
+    P->>F: Run durable poll job
+    F->>P: Schedule next poll before downloading
+    F->>H: Conditional GET, with shared robots and site limits
+    H-->>F: Feed bytes, or 304
+    alt 304
+        F->>S: Update returned validators, retain absent ones
+    else feed body
+        F->>S: Commit discoveries, fetch jobs and validators together
+    end
+    P->>H: Fetch discovered article
+    P->>P: Extract in bounded thread
+    P->>S: Lock discovery, compare canonical URL and hash
+    alt discovery already completed
+        S-->>P: Duplicate, leave article unchanged
+    else new or changed article
+        S->>IQ: Save expected hash and traceparent
+        S->>S: Commit article, index job and completed discovery together
+    else equal hash
+        S->>S: Preserve earliest time, mark discovery completed, no index job
+    end
+    P->>P: Acknowledge fetch job after commit
+    Note over IQ: Pending until step 4, no consumer yet
+```
+
+Procrastinate opens one Psycopg connection pool for the worker lifetime. `Store` borrows from that same pool for each transaction. It returns connections after commit or rollback. The queue insertion still uses the connection borrowed by storage, so the article and its indexing job commit together.
+
+One fetcher and extraction callable live for the worker lifetime. Poll and fetch jobs share a hostname execution lock in mutex mode. Only one job per hostname runs, so one paused site cannot fill all worker slots. A future poll does not block ready article jobs. The HTTP limits remain upper bounds, including on redirects. A feed URL has its own queueing lock, so only one future poll waits. Removing a feed stops its chain on the next delivery. Failed polls retain their native failed job and already have a next poll scheduled. Retry policy and stalled-job recovery arrive in PR 2.
+
+A completed discovery points to its article. It prevents an old fetch job from overwriting content that another URL has since updated. Conflicting discoveries retain the earliest observation, even if a later observation commits first. Storage uses that persisted time instead of the job's earlier snapshot and corrects an already stored article when needed. An equal content hash keeps the current text and title. Different URLs may resolve to the same canonical URL; the article keeps their earliest discovery time. Index jobs contain the article ID and expected hash. The future consumer must check that hash before committing writes. The payload carries `traceparent`, currently null for polling; instrumentation arrives in PR 3.

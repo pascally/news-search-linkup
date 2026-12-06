@@ -37,7 +37,7 @@ Measure process memory (`anon` in the container's `memory.stat`), not `docker st
 - No remote call on the query path: the query embedding runs locally.
 - Streaming ingestion through a queue, never a daily batch.
 - **Scaling seams, built from day one.** Storing an article and indexing it are separate steps joined by their own queue, so indexing can get more workers, be rebuilt, or run beside a second engine during a migration. The embedder contract takes a batch of texts, so batched or GPU serving plugs in later without a contract change. Search reads through its own database URL, which defaults to the main one, so it can move to a read replica by configuration. Nothing else is built for scale: the scaling path lives in `docs/components.md`.
-- Every ingestion step is idempotent: upsert on canonical URL + content hash. A rerun, or a restart after a crash, converges to the same state.
+- Every ingestion step is idempotent: upsert on canonical URL; the content hash decides whether the stored article changed. A rerun, or a restart after a crash, converges to the same state.
 - Retries with backoff; failures go to a dead-letter store, never dropped silently. A slow or broken feed never blocks the others.
 - Stateless API, config through env vars, same images locally and deployed. `docker compose up` needs no account or key.
 - From a fresh clone, `make setup` then `make check` work with no manual step; versions are pinned. `news doctor` says what is missing and how to fix it.
@@ -81,6 +81,7 @@ A folder appears with its first real code: no empty stubs.
 - Python 3.14. `mypy --strict`; ruff, including formatting.
 - Contracts are `typing.Protocol`; shared types are frozen dataclasses; Pydantic stays at the edges (API, config, external payloads).
 - Parse external data once, where it enters, then trust the types.
+- Intent is visible in the code: one parameter, one meaning (no `None` versus `{}` used as a hidden mode); names say what a value is for; a branch that matters is explicit, not implied by truthiness.
 - Business logic is pure functions; clients, clocks and settings are passed in, never global.
 - No `Any` outside an edge, no bare `except`, no default that hides a failure. Every outbound call has a timeout.
 - CPU work (extraction, embedding) leaves the event loop through `asyncio.to_thread` with a concurrency limit; a plain executor loses the trace.

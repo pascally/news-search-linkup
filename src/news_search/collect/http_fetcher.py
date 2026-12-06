@@ -6,13 +6,14 @@ from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
 from logging import Logger
 from math import isfinite
+from typing import Literal
 from urllib.parse import urljoin, urlsplit
 
 import httpx
 from protego import Protego
 
 from news_search.collect.contract import FetchError
-from news_search.model import FetchedPage, FetchLimits
+from news_search.model import FetchedFeed, FetchedPage, FetchLimits
 
 
 @dataclass
@@ -58,9 +59,28 @@ class HttpFetcher:
 
     async def fetch(self, url: str) -> FetchedPage:
         try:
-            return await self._download(self._url(url), robots=False)
+            page = await self._download(
+                self._url(url), kind="article", conditional_headers={}
+            )
+            return FetchedPage(page.url, page.content)
         except FetchError as exc:
             self._logger.warning("Fetch failed for %s: %s", exc.url, exc.reason)
+            raise
+
+    async def fetch_feed(
+        self, url: str, etag: str | None, last_modified: str | None
+    ) -> FetchedFeed:
+        conditional_headers = {}
+        if etag is not None:
+            conditional_headers["If-None-Match"] = etag
+        if last_modified is not None:
+            conditional_headers["If-Modified-Since"] = last_modified
+        try:
+            return await self._download(
+                self._url(url), kind="feed", conditional_headers=conditional_headers
+            )
+        except FetchError as exc:
+            self._logger.warning("Feed fetch failed for %s: %s", url, exc.reason)
             raise
 
     @staticmethod
@@ -169,7 +189,9 @@ class HttpFetcher:
                     path="/robots.txt", query=None, fragment=None
                 )
                 try:
-                    page = await self._download(robots_url, robots=True)
+                    page = await self._download(
+                        robots_url, kind="robots", conditional_headers={}
+                    )
                     text = page.content.decode("utf-8")
                 except FetchError as exc:
                     if exc.status_code not in {404, 410}:
@@ -231,19 +253,37 @@ class HttpFetcher:
             self._changed.notify_all()
         return ""
 
-    async def _download(self, url: httpx.URL, *, robots: bool) -> FetchedPage:
+    async def _download(
+        self,
+        url: httpx.URL,
+        *,
+        kind: Literal["article", "robots", "feed"],
+        conditional_headers: dict[str, str],
+    ) -> FetchedFeed:
+        origin = self._origin(url)
         for hop in range(self._limits.max_redirects + 1):
             try:
-                async with self._permit(url, robots=robots):
+                async with self._permit(url, robots=kind == "robots"):
                     async with asyncio.timeout(self._limits.timeout_seconds):
+                        request_headers = {"User-Agent": self._agent}
+                        if self._origin(url) == origin:
+                            request_headers.update(conditional_headers)
                         async with self._client.stream(
                             "GET",
                             url,
-                            headers={"User-Agent": self._agent},
+                            headers=request_headers,
                             follow_redirects=False,
                             timeout=self._limits.timeout_seconds,
                         ) as response:
                             status = response.status_code
+                            if status == 304 and kind == "feed":
+                                return FetchedFeed(
+                                    str(url),
+                                    b"",
+                                    status,
+                                    response.headers.get("ETag"),
+                                    response.headers.get("Last-Modified"),
+                                )
                             if status in {429, 503}:
                                 detail = await self._pause(
                                     url, response.headers.get("Retry-After")
@@ -278,11 +318,21 @@ class HttpFetcher:
                                     .strip()
                                     .lower()
                                 )
-                                allowed = (
-                                    {"text/plain"}
-                                    if robots
-                                    else {"text/html", "application/xhtml+xml"}
-                                )
+                                match kind:
+                                    case "article":
+                                        allowed = {"text/html", "application/xhtml+xml"}
+                                    case "robots":
+                                        allowed = {"text/plain"}
+                                    case "feed":
+                                        allowed = {
+                                            "text/html",
+                                            "application/xhtml+xml",
+                                            "application/rss+xml",
+                                            "application/atom+xml",
+                                            "application/xml",
+                                            "text/xml",
+                                            "text/plain",
+                                        }
                                 if content_type not in allowed:
                                     raise FetchError(
                                         str(url),
@@ -296,7 +346,13 @@ class HttpFetcher:
                                             "response exceeds decoded size limit",
                                         )
                                     body.extend(chunk)
-                                return FetchedPage(str(url), bytes(body))
+                                return FetchedFeed(
+                                    str(url),
+                                    bytes(body),
+                                    status,
+                                    response.headers.get("ETag"),
+                                    response.headers.get("Last-Modified"),
+                                )
             except TimeoutError as exc:
                 raise FetchError(str(url), "whole-request deadline exceeded") from exc
             except httpx.HTTPError as exc:

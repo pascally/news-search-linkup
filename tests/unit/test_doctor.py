@@ -48,6 +48,12 @@ def test_doctor_reports_loaded_configuration(level: str | None, expected: str) -
         "config": {
             "NEWS_LOG_LEVEL": expected,
             "NEWS_EXTRACT_CONCURRENCY": 2,
+            "NEWS_DATABASE_URL": "postgresql://localhost:5432/news",
+            "NEWS_SEARCH_DATABASE_URL": "postgresql://localhost:5432/news",
+            "NEWS_FEED_URLS": "",
+            "NEWS_POLL_SECONDS": 300,
+            "NEWS_WORKER_CONCURRENCY": 8,
+            "NEWS_DB_TIMEOUT_SECONDS": 10,
             "NEWS_FETCH_USER_AGENT": "news-search/0.1 (+https://github.com/pascally)",
             "NEWS_FETCH_PER_SITE": 2,
             "NEWS_FETCH_TOTAL": 8,

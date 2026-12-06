@@ -20,16 +20,17 @@ One section per step. My prompt names the step; this file holds the detail, and 
 - **Goal:** ingestion runs as a long-lived worker that polls feeds every 5 minutes, queues work in Postgres and stores articles idempotently.
 - **Done when:** `docker compose up` starts Postgres, the worker and Grafana with no account. Killing the worker mid-batch and restarting loses nothing and duplicates nothing. Failures retry with backoff, then reach the dead-letter store. The metrics, traces and logs of the observability rule show in Grafana.
 - **Notes:**
-  - Before writing them, propose components for the queue (for example Procrastinate, against hand-written `SKIP LOCKED`) and for schema migrations, with estimated sizes.
+  - Approved components: Procrastinate and Psycopg for jobs and storage, and Alembic for migrations. Scope and size estimates are in spec 003.
+  - Keep one current article per canonical URL. Use its content hash for change detection. Reuse Procrastinate's retained failed jobs and native CLI for dead letters.
   - Poll conditionally (`ETag`, `Last-Modified`), so an unchanged feed costs one cheap request.
   - With one worker, per-site backoff can stay in memory: no table until several workers share it.
-  - Two PRs: storage, queue and worker first, then Compose and telemetry.
+  - Three PRs: storage and pipeline first, then retries, dead letters and crash recovery, then Compose and telemetry. The original first PR is estimated above about 1,000 lines outside tests.
 
 ## 4. Embeddings and index
 
 - **Goal:** articles become searchable by their words and by their meaning.
 - **Done when:** an index consumer, fed by its own queue, embeds new articles in batches and indexes them; it writes the index and marks its jobs done in one transaction. The index rebuilds from storage without refetching. Startup refuses a vector model or dimension that does not match the index.
-- **Notes:** propose a packaged embedder (for example fastembed) against hand-written ONNX loading. Measure embedding throughput once: it sets the ingestion ceiling.
+- **Notes:** propose a packaged embedder (for example fastembed) against hand-written ONNX loading. Measure embedding throughput once: it sets the ingestion ceiling. Indexing jobs carry the expected content hash; check it against the current article before committing index writes.
 
 ## 5. Search API
 
