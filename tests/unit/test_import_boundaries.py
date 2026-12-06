@@ -10,10 +10,10 @@ ROOT = Path(__file__).resolve().parents[2] / "src/news_search"
 # Folder → news_search modules it may import. A folder absent here has no rule yet.
 ALLOWED = {
     "cli": {"cli", "config", "wiring"},
-    "collect": {"model", "collect.contract"},
+    "collect": {"model", "collect.contract", "threads"},
     "process": {"model", "process.canonical_url", "process.dedup"},
     "storage": {"model", "storage"},
-    "embed": {"model", "embed.contract"},
+    "embed": {"model", "embed.contract", "threads"},
     "index": {"model", "index.contract"},
     "pipelines": {
         "model",
@@ -34,6 +34,7 @@ ALLOWED = {
         "telemetry",
         "embed",
         "index",
+        "threads",
     },
 }
 

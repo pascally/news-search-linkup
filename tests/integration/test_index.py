@@ -6,23 +6,57 @@ from datetime import UTC, datetime
 
 import psycopg
 import pytest
-from alembic import command
 from opentelemetry.sdk.metrics import MeterProvider
 from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
+from pgvector import Vector
+from procrastinate import PsycopgConnector
 from procrastinate.exceptions import ConnectorException
 
 from news_search.config import load_config
 from news_search.model import Article
 from news_search.process.dedup import content_hash
-from news_search.storage.migrate import configuration, migrate
+from news_search.storage.migrate import migrate
 from news_search.telemetry import Telemetry
+from news_search.wiring.admin import open_admin
 from news_search.wiring.embedding import build_index
 from news_search.wiring.rebuild import rebuild
 from news_search.wiring.worker import open_worker
 from tests.contract.index_suite import check_index, check_ranked_lists
 from tests.storage_support import storing
+
+
+def test_new_and_replacement_pool_connections_adapt_vectors(database: str) -> None:
+    migrate(database)
+    config = replace(load_config({}), database_url=database, feed_urls=())
+
+    async def roundtrip(
+        connection: psycopg.AsyncConnection[tuple[object, ...]],
+    ) -> None:
+        row = await (
+            await connection.execute(
+                "SELECT %s::vector::text", (Vector([1.0, 0.0, 0.0]),)
+            )
+        ).fetchone()
+        assert row == ("[1,0,0]",)
+
+    async def scenario() -> None:
+        async with open_admin(config) as app:
+            connector = app.connector
+            assert isinstance(connector, PsycopgConnector)
+            async with (
+                connector.pool.connection() as first,
+                connector.pool.connection() as second,
+            ):
+                await roundtrip(first)
+                await roundtrip(second)
+                await first.close()
+                await second.close()
+            async with connector.pool.connection() as replacement:
+                await roundtrip(replacement)
+
+    asyncio.run(scenario())
 
 
 def test_word_search_is_generated_and_vector_writes_are_conditional(
@@ -162,46 +196,59 @@ def test_interrupted_rebuild_recovers_pages_and_links_consumers(
         metrics.shutdown()
 
 
-def test_upgrade_keeps_old_hash_and_a_later_save_reembeds_once(database: str) -> None:
-    config = configuration()
-    config.set_main_option("sqlalchemy.url", database)
-    # Upgrade only the original application schema before inserting a legacy row.
-    from sqlalchemy import create_engine
-
-    engine = create_engine(
-        "postgresql+psycopg://", creator=lambda: psycopg.connect(database)
-    )
-    with engine.connect() as schema_connection:
-        config.attributes["connection"] = schema_connection
-        command.upgrade(config, "news_001")
-    engine.dispose()
-    with psycopg.connect(database) as connection:
-        connection.execute(
-            "INSERT INTO articles(canonical_url,title,text,content_hash,feed_url,first_seen_at) VALUES ('https://example.test/old','Title','Body',%s,'https://example.test/feed',now())",
-            ("f" * 64,),
-        )
+@pytest.mark.parametrize(
+    ("title", "text"),
+    [
+        ("An ocean storm reaches the coast.", "A spacecraft explores Jupiter."),
+        ("Space mission", "An ocean storm reaches the coast."),
+    ],
+)
+def test_title_or_body_change_reembeds_once(
+    database: str, title: str, text: str
+) -> None:
     migrate(database)
-    with psycopg.connect(database) as connection:
-        assert connection.execute("SELECT content_hash FROM articles").fetchone() == (
-            "f" * 64,
-        )
+    config = replace(load_config({}), database_url=database, feed_urls=())
 
     async def scenario() -> None:
-        async with storing(database) as store:
+        async with storing(database) as store, open_worker(config) as app:
             article = Article(
-                "Title",
-                "Body",
-                "https://example.test/old",
-                content_hash("Title", "Body"),
+                "Space mission",
+                "A spacecraft explores Jupiter.",
+                "https://example.test/a",
+                content_hash("Space mission", "A spacecraft explores Jupiter."),
                 "https://example.test/feed",
                 datetime.now(UTC),
             )
             assert await store.save(article, None)
-            assert not await store.save(article, None)
+            await app.run_worker_async(
+                queues=["index"], wait=False, install_signal_handlers=False
+            )
+            with psycopg.connect(database) as connection:
+                before = connection.execute(
+                    "SELECT embedding::text FROM articles"
+                ).fetchone()
+                assert before is not None and before[0] is not None
+            changed = replace(article, title=title, text=text)
+            changed = replace(
+                changed, content_hash=content_hash(changed.title, changed.text)
+            )
+            assert await store.save(changed, None)
+            assert not await store.save(changed, None)
             with psycopg.connect(database) as connection:
                 assert connection.execute(
-                    "SELECT count(*) FROM procrastinate_jobs WHERE queue_name='index'"
-                ).fetchone() == (1,)
+                    "SELECT embedding FROM articles"
+                ).fetchone() == (None,)
+            await app.run_worker_async(
+                queues=["index"], wait=False, install_signal_handlers=False
+            )
+            with psycopg.connect(database) as connection:
+                after = connection.execute(
+                    "SELECT embedding::text FROM articles"
+                ).fetchone()
+                assert after is not None and after[0] is not None and after != before
+                assert connection.execute(
+                    "SELECT count(*) FROM procrastinate_jobs WHERE queue_name='index' AND status='succeeded'"
+                ).fetchone() == (2,)
 
     asyncio.run(scenario())
 

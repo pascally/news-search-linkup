@@ -1,7 +1,7 @@
 from collections.abc import Sequence
 from typing import Protocol
 
-Vector = tuple[float, ...]
+from news_search.model import Vector
 
 
 class Embedder(Protocol):

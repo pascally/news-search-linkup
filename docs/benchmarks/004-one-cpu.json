@@ -1,0 +1,49 @@
+{
+  "batch_size": 1,
+  "concurrency": 1,
+  "threads": 1,
+  "errors": 0,
+  "runs": [
+    {
+      "articles": 120,
+      "seconds": 7.034862794998844,
+      "articles_per_second": 17.05790198002287,
+      "cpu_seconds": 6.973315,
+      "throttled_seconds": 0.014897,
+      "anon_bytes": 214802432
+    },
+    {
+      "articles": 120,
+      "seconds": 8.469037086999379,
+      "articles_per_second": 14.169261365522795,
+      "cpu_seconds": 8.429224,
+      "throttled_seconds": 4.403277,
+      "anon_bytes": 215719936
+    },
+    {
+      "articles": 120,
+      "seconds": 8.063074836998567,
+      "articles_per_second": 14.882659832122966,
+      "cpu_seconds": 8.042047,
+      "throttled_seconds": 3.865562,
+      "anon_bytes": 280444928
+    }
+  ],
+  "median_articles_per_second": 14.882659832122966,
+  "min_articles_per_second": 14.169261365522795,
+  "max_articles_per_second": 17.05790198002287,
+  "gate_passed": false,
+  "cpu_max": "100000 100000",
+  "memory_max": "536870912",
+  "context": {
+    "host": "macOS arm64",
+    "docker_cores": 12,
+    "host_load_average": [
+      8.98,
+      6.51,
+      5.63
+    ],
+    "other_work": "Local unit and integration checks overlapped the beginning of the run.",
+    "purpose": "Measure the approved new 1 CPU default, not a simultaneous comparison with earlier profiles."
+  }
+}

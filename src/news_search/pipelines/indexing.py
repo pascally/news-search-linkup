@@ -29,8 +29,6 @@ class Indexing:
         title = "" if article.title is None else article.title
         with self.telemetry.stage("embed", article.canonical_url):
             vectors = await self.embedder.embed((title + "\n" + article.text,))
-        if len(vectors) != 1:
-            raise ValueError(f"Expected one embedding for {article.canonical_url}")
         with self.telemetry.stage("index", article.canonical_url):
             changed = await self.index.write(article_id, expected_hash, vectors[0])
         if changed:

@@ -12,7 +12,7 @@ Use approved FastEmbed with local `sentence-transformers/all-MiniLM-L6-v2`, and 
 
 ## Why this design
 
-- A generated column replaces Python word-indexing code. Postgres keeps it current with the article.
+- A word-search column that Postgres computes from the title and text replaces Python word-indexing code. Postgres keeps it current with the article.
 - One plain Procrastinate task per index job replaces a batch loop and reuses existing retries and recovery.
 - Marking the job done after commit replaces one shared transaction for the embedding and job completion. Hash checks prevent stale writes; checking for an existing embedding makes reruns safe after a crash.
 - Batch only if single-article embedding misses 30 articles a second. At that rate, 100k embeddings take about 56 minutes, leaving a few minutes for the rest of a replay within an hour.
@@ -41,7 +41,7 @@ Use cosine distance with HNSW. Store a nullable embedding, model name and dimens
 
 ## Jobs and changes
 
-Hash title and full body together for new saves. Changing either clears the embedding and queues a replacement in the article transaction. Leave existing hashes unchanged; the next save uses the new hash and re-embeds once. No hash data migration.
+The content hash covers the title and full body. A changed hash clears the embedding and queues a replacement in the article transaction.
 
 Skip missing articles, stale job hashes and current embeddings before inference. Hold no database connection while embedding. Write with one conditional `UPDATE` matching article ID and expected hash, and requiring an absent embedding. Store model metadata too. Zero rows means this work is no longer needed.
 
@@ -53,7 +53,7 @@ Pin packages, Postgres 18 and model assets. `make setup` prepares assets include
 
 With the worker stopped, `news index rebuild` clears embeddings and metadata, then queues one job per article in bounded pages. Preserve articles, word search and job history. Interrupted rebuilds are safe to rerun without refetching.
 
-Commit a single-article benchmark under the worker's CPU, thread and memory limits. Run three times, allowing about 15 minutes including setup. Record throughput, spread and container anonymous memory in `docs/benchmarks.md`. Below 30 articles a second, propose the simplest batching for approval. Keep the memory budget and targets. The user approved measuring 3 CPUs and 3 concurrent single-article embeddings after the 0.5 CPU profile missed; it met the gate without batching. Retain portable defaults and document the measured replay profile.
+Commit a single-article benchmark under the worker's CPU, thread and memory limits. Run three times, allowing about 15 minutes including setup. Record throughput, spread and container anonymous memory in `docs/benchmarks.md`. Below 30 articles a second, propose the simplest batching for approval. Keep the memory budget and targets. The user approved measuring 3 CPUs and 3 concurrent single-article embeddings after the 0.5 CPU profile missed; it met the gate without batching. Use one CPU and one inference by default, and document the measured replay profile.
 
 ## Out of scope
 
@@ -66,7 +66,7 @@ The PR adds these checks and updates diagrams and operations. Tests use saved fi
 | Command | Expected result |
 |---|---|
 | `make setup`, then `make check` | Assets and contracts pass: title-before-body input, token limits, 384 finite numbers, cancellation, ranked retrieval and imports. |
-| `make check-integration` | SQL updates maintain word search; GIN is usable. Title/body changes invalidate embeddings. Upgrade preserves old hashes; a later save re-embeds once. Stale and duplicate jobs cannot overwrite newer data. Rollback and model/dimension checks pass. |
+| `make check-integration` | SQL updates maintain word search; GIN is usable. Title/body changes invalidate embeddings. Stale and duplicate jobs cannot overwrite newer data. Rollback and model/dimension checks pass. |
 | `uv run --offline --no-sync python -m scripts.replay_indexing --verify-restart` | Reruns and kills before commit or acknowledgement preserve embeddings without duplicates. Committed retries skip inference; native failed-job retry works. |
 | `news index rebuild`, then drain the queue | Complete and interrupted rebuilds recover retrieval without refetching; word search stays available. |
 | `uv run --offline --no-sync python -m scripts.bench_embeddings` | Three runs report throughput and memory under existing caps; below 30 articles a second triggers a proposal. |

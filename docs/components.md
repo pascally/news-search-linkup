@@ -9,7 +9,7 @@ Each stage sits behind a module or a contract, so a component can be replaced wi
 | Extraction | `trafilatura` 2.4.0 | Per-site parsers | Extracts text and metadata without a parser for each site's HTML; saved pages check its output. | A key site extracts badly |
 | Queue and storage | Postgres, Procrastinate and Psycopg | Hand-written `SKIP LOCKED` queue | Approved for step 3. Reuses scheduling, job claims, retries and failed-job operations in the same data service. | Library transactions or failure handling cannot meet the crash checks |
 | Index | Postgres full-text + pgvector | OpenSearch | No extra service; hybrid search in one database | Several million articles, or a need for BM25, analyzers or sharding |
-| Embeddings | Approved: `all-MiniLM-L6-v2` through FastEmbed and local ONNX Runtime | Hand-written ONNX loading; `bge-small-en-v1.5` as another model | A packaged loader avoids owning tokenization and pooling. Throughput and memory remain to be measured in step 4. | The known-item check fails, or multilingual search requires re-embedding |
+| Embeddings | Approved: `all-MiniLM-L6-v2` through FastEmbed and local ONNX Runtime | `sentence-transformers` with PyTorch; hand-written ONNX loading | Avoids PyTorch's larger runtime under the 512 MiB cap and code for tokenization and pooling. Measured about 6.4 articles/s at the former 0.5 CPU setting, 43/s on the replay profile, and 390 MiB peak for the worker. [Measurements](benchmarks.md#step-4-embedding-capacity-gate). | The known-item check fails, or multilingual search requires re-embedding |
 | Ranking | Rank fusion only | A small cross-encoder reranking the top results | No second model run on each search, no training data; relevance is not a target | Relevance becomes a goal: add a reranker in `rank/`, then learning to rank once click data exists |
 | API | FastAPI | — | Stateless: scales by adding instances | Search load passes what one machine holds: a few hundred searches a second |
 | Observability | OpenTelemetry + local Grafana (all-in-one image) | Grafana Cloud | Runs locally, no account | The project is deployed |
@@ -53,7 +53,7 @@ The [decision log](decisions.tsv) keeps the Scrapy comparison evidence and size 
 
 ## Extraction for spec 002
 
-Trafilatura's `bare_extraction` returns text and metadata together. We enable metadata and disable reader comments. Plain functions validate the returned URL and hash the text. `extract(page)` returns page-derived content; wiring adds the feed context. Per-site parsers would need separate selectors and maintenance for every publisher. No extraction accuracy or throughput benchmark is claimed here.
+Trafilatura's `bare_extraction` returns text and metadata together. We enable metadata and disable reader comments. Plain functions validate the returned URL and hash the title and full body. `extract(page)` returns page-derived content; wiring adds the feed context. Per-site parsers would need separate selectors and maintenance for every publisher. No extraction accuracy or throughput benchmark is claimed here.
 
 `build_extractor` in wiring runs these functions through `asyncio.to_thread`. Each returned callable shares one concurrency limit across its calls. Reuse it for the worker lifetime. Extraction has no second implementation or new protocol.
 
@@ -106,4 +106,4 @@ Postgres documents [stored generated word-search columns and GIN indexes](https:
 
 Procrastinate acknowledges the task after its handler returns. Keep that normal path. A committed vector and its job acknowledgement use separate transactions, as article storage and fetch acknowledgement already do. This replaces the earlier proposal for atomic index writes and job completion. The generated word-search column needs no acknowledgement at all.
 
-The approved replay measurement uses 3 CPUs and 3 concurrent single-article calls on the 12-core Docker host. It reached 43.0 to 43.4 articles a second within 512 MiB. Keep native per-article jobs; no batching coordinator is needed. Portable defaults remain one inference and 0.5 CPU. See the [runs and limits](benchmarks.md#step-4-embedding-capacity-gate).
+The approved replay measurement uses 3 CPUs and 3 concurrent single-article calls on the 12-core Docker host. It reached 43.0 to 43.4 articles a second within 512 MiB. Keep native per-article jobs; no batching coordinator is needed. Defaults are one inference and one CPU; CI uses the same CPU setting as Compose. See the [runs and limits](benchmarks.md#step-4-embedding-capacity-gate).

@@ -81,7 +81,7 @@ Trafilatura 2.4.0 reads the saved HTML bytes without fetching other resources. I
 
 The metadata URL is resolved against the final response URL. A missing or invalid HTTP or HTTPS URL falls back to that response URL. Fragments are removed and query strings are kept. Trafilatura can discard or normalize metadata before returning it; extraction uses its returned value rather than parsing the HTML again.
 
-The content hash is SHA-256 of UTF-8 text after converting CRLF and CR line endings to LF and trimming surrounding whitespace. Interior spaces are kept. The returned `Article` retains the extracted text, feed URL and original discovery time. Its fields cannot be changed.
+The content hash is SHA-256 of the title and full body, encoded together as UTF-8 JSON. Each field uses LF line endings and has surrounding whitespace trimmed. Interior spaces are kept. The returned `Article` retains the extracted text, feed URL and original discovery time. Its fields cannot be changed.
 
 Extraction runs through `asyncio.to_thread`, so the event loop remains available and the calling context follows the work. The configured concurrency must be a positive integer. Cancellation waits for a running thread to finish before releasing its slot, including when cancelled again. Cancelling queued work starts no extraction. CPU and memory capacity remain unmeasured; the default is provisional.
 
@@ -214,7 +214,7 @@ Open [News ingestion](http://localhost:3000/d/news-ingestion) in Grafana. The pr
 | `NEWS_TELEMETRY_EXPORT_SECONDS` | `15` | Interval for span and log batches and metric exports. Tests use `1`. Values must be finite, at least `0.001` seconds and within the platform's thread-wait limit |
 | `NEWS_POSTGRES_MEMORY` | `1536m` | Postgres container memory cap |
 | `NEWS_WORKER_MEMORY` | `512m` | Worker and migration memory cap |
-| `NEWS_WORKER_CPUS` | `0.5` | Worker and migration CPU quota; keep it at or below half the Docker cores |
+| `NEWS_WORKER_CPUS` | `1` | Worker and migration CPU quota; keep it at or below half the Docker cores |
 | `NEWS_GRAFANA_MEMORY` | `1024m` | LGTM container memory cap |
 | `NEWS_DB_PORT` | `55432` | Host loopback port for Postgres |
 | `NEWS_GRAFANA_PORT` | `3000` | Host loopback port for Grafana |
@@ -262,7 +262,7 @@ Known limitation: the vector covers only the title and opening text that fit wit
 
 `make setup` downloads model files from one pinned revision and verifies their SHA-256 checksums. Docker builds prepare the same files. Inference uses only those local assets; runtime never downloads a model. `news doctor` checks assets and stored model/dimension compatibility without loading the model. Restore missing or changed files with `make setup`; rebuild an image to restore its baked assets.
 
-The upgrade adds generated word search, GIN and HNSW indexes and nullable embedding metadata to `articles`. It does not rewrite existing hashes. New saves hash both title and body; an old row re-embeds once when next saved. Existing pending jobs still match their original row hashes. Stale jobs skip work. Current embeddings skip inference, including after a crash between vector commit and native acknowledgement.
+The schema adds a word-search column that Postgres computes from the title and text, GIN and HNSW indexes, and nullable embedding metadata to `articles`. The content hash covers the title and full body. A changed hash clears the embedding and queues a replacement in the article transaction. Stale jobs skip work. Current embeddings skip inference, including after a crash between vector commit and native acknowledgement.
 
 To rebuild, stop the worker, then run `docker compose run --rm --no-deps worker index rebuild`, and start the worker again. The command keeps articles, word search, discovery times and job history. It clears embeddings and queues one job per stored article in bounded pages. An interruption can leave some jobs queued; rerun the command before restarting the worker. Duplicate jobs are safe. A model change needs this rebuild. A dimension change also needs a schema migration.
 
@@ -270,4 +270,4 @@ Run `uv run --offline --no-sync python -m scripts.replay_indexing --verify-resta
 
 Grafana now includes indexed article outcomes and feed-to-searchable delay, measured from stored `first_seen_at`. Each index attempt gets a separate trace linked to its queued producer context and carries the native job ID and attempt. `embed` and `index` spans name its two stages. Exporter outages can lose telemetry but do not prevent writes or job completion.
 
-The [embedding benchmark](benchmarks.md#step-4-embedding-capacity-gate) reached 43.0 to 43.4 articles a second with the approved replay profile, without batching. Use `NEWS_WORKER_CPUS=3 NEWS_EMBED_CONCURRENCY=3` for both Compose and the benchmark on the measured 12-core host. The 512 MiB cap stays unchanged. The worker must stay below half the Docker cores, so that profile needs at least six cores available. Portable defaults remain 0.5 CPU and one inference. This establishes embedding capacity, not the final end-to-end targets.
+The [embedding benchmark](benchmarks.md#step-4-embedding-capacity-gate) reached 43.0 to 43.4 articles a second with the approved replay profile, without batching. Use `NEWS_WORKER_CPUS=3 NEWS_EMBED_CONCURRENCY=3` for both Compose and the benchmark on the measured 12-core host. The 512 MiB cap stays unchanged. The worker must stay at or below half the Docker cores, so that profile needs at least six cores available. Defaults are one CPU and one inference. CI uses these same defaults without a CPU override. This establishes embedding capacity, not the final end-to-end targets.

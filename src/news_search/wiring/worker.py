@@ -17,6 +17,7 @@ from news_search.storage.articles import Store
 from news_search.storage.migrate import options, require_schema
 from news_search.storage.queue import Queue, feed_item
 from news_search.telemetry import Telemetry, open_telemetry
+from news_search.wiring.database import configure_connection
 from news_search.wiring.embedding import build_embedder, build_index
 from news_search.wiring.ingest import build_extractor, open_fetcher
 from news_search.wiring.reliability import (
@@ -37,6 +38,7 @@ async def open_worker(config: Config) -> AsyncIterator[App]:
         max_size=config.worker_concurrency + 2,
         timeout=config.db_timeout_seconds,
         kwargs=options(config.db_timeout_seconds),
+        configure=configure_connection,
     )
     app = App(
         connector=connector,

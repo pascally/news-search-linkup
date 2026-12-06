@@ -5,6 +5,7 @@ from procrastinate import App, PsycopgConnector
 
 from news_search.storage.articles import Store
 from news_search.storage.migrate import options
+from news_search.wiring.database import configure_connection
 
 
 @asynccontextmanager
@@ -17,6 +18,7 @@ async def storing(
         max_size=5,
         timeout=db_timeout_seconds,
         kwargs=options(db_timeout_seconds),
+        configure=configure_connection,
     )
     app = App(connector=connector)
     async with app.open_async():

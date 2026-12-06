@@ -20,7 +20,7 @@ services:
     environment:
       NEWS_DATABASE_URL: postgresql://news:news@postgres:5432/news
     mem_limit: ${NEWS_WORKER_MEMORY:-512m}
-    cpus: ${NEWS_WORKER_CPUS:-0.5}
+    cpus: ${NEWS_WORKER_CPUS:-1}
     depends_on:
       postgres: {condition: service_healthy}
   worker:
@@ -57,7 +57,7 @@ services:
       NEWS_STALLED_SECONDS: ${NEWS_STALLED_SECONDS:-60}
       NEWS_DB_TIMEOUT_SECONDS: ${NEWS_DB_TIMEOUT_SECONDS:-10}
     mem_limit: ${NEWS_WORKER_MEMORY:-512m}
-    cpus: ${NEWS_WORKER_CPUS:-0.5}
+    cpus: ${NEWS_WORKER_CPUS:-1}
     depends_on:
       migrate: {condition: service_completed_successfully}
     healthcheck:

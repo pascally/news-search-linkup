@@ -6,7 +6,8 @@ from pathlib import Path
 import onnxruntime
 from fastembed import TextEmbedding
 
-from news_search.embed.contract import Vector
+from news_search.model import Vector
+from news_search.threads import run_in_thread
 
 
 class LocalEmbedder:
@@ -32,6 +33,7 @@ class LocalEmbedder:
         if len(vectors) != len(texts) or any(
             len(vector) != self.dimension
             or not all(isfinite(value) for value in vector)
+            or not any(value != 0 for value in vector)
             for vector in vectors
         ):
             raise ValueError("Embedding model returned invalid vectors")
@@ -40,16 +42,4 @@ class LocalEmbedder:
     async def embed(self, texts: Sequence[str]) -> tuple[Vector, ...]:
         if len(texts) == 0:
             return ()
-        async with self.limit:
-            work = asyncio.create_task(asyncio.to_thread(self._embed, texts))
-            try:
-                return await asyncio.shield(work)
-            except asyncio.CancelledError:
-                # Cancellation does not stop the thread that still owns this permit.
-                finished = asyncio.gather(work, return_exceptions=True)
-                while not finished.done():
-                    try:
-                        await asyncio.shield(finished)
-                    except asyncio.CancelledError:
-                        continue
-                raise
+        return await run_in_thread(self.limit, lambda: self._embed(texts))

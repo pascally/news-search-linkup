@@ -11,6 +11,8 @@ from news_search.storage.migrate import options, require_schema
 @asynccontextmanager
 async def open_admin(config: Config) -> AsyncIterator[App]:
     await require_schema(config.database_url, config.db_timeout_seconds)
+    from news_search.wiring.database import configure_connection
+
     app = App(
         connector=PsycopgConnector(
             conninfo=config.database_url,
@@ -18,6 +20,7 @@ async def open_admin(config: Config) -> AsyncIterator[App]:
             max_size=2,
             timeout=config.db_timeout_seconds,
             kwargs=options(config.db_timeout_seconds),
+            configure=configure_connection,
         )
     )
     async with app.open_async():

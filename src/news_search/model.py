@@ -1,6 +1,8 @@
 from dataclasses import dataclass
 from datetime import datetime
 
+Vector = tuple[float, ...]
+
 
 @dataclass(frozen=True)
 class FeedItem:

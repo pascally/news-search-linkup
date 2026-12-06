@@ -299,7 +299,7 @@ classDiagram
         <<plain functions>>
         +extract(page) ExtractedContent
         +canonical_url(metadata_url, final_url) str
-        +content_hash(text) str
+        +content_hash(title, text) str
     }
     class Wiring {
         <<functions>>
@@ -331,7 +331,7 @@ sequenceDiagram
     T-->>E: text, title and metadata URL
     alt usable text
         E->>E: validate URL, fall back to final URL, strip fragment
-        E->>E: hash text after line-ending and outer-whitespace normalization
+        E->>E: hash title and full body after line-ending and outer-whitespace normalization
         E-->>B: frozen ExtractedContent from page
         B->>B: combine content with original FeedItem
         B-->>C: Article
@@ -557,7 +557,7 @@ erDiagram
         text text
         text content_hash
         timestamptz first_seen_at
-        tsvector word_index "NEW: generated; GIN index"
+        tsvector word_index "NEW: computed by Postgres; GIN index"
         vector embedding "NEW: nullable, 384; cosine HNSW"
         text embedding_model "NEW"
         integer embedding_dimension "NEW"
@@ -598,4 +598,6 @@ sequenceDiagram
 
 `Embedder` accepts a sequence of texts and returns vectors in the same order. Each task passes one text today. `Index` writes a vector conditionally and returns word and vector candidates as separate ranked lists of article IDs. The implementations stay behind their contracts. The worker shares its existing connection pool and native retry/recovery policy; it adds no queue-claim loop or custom completion function.
 
-New saves hash a framed title/body pair. A changed hash clears the old embedding while saving the article and index job together. The schema upgrade leaves existing hashes and queued payloads unchanged. Their next save uses the new hash once. Model name and dimension live with each embedding; startup rejects incompatible data. With the worker stopped, rebuilding clears only embeddings and metadata and queues each stored article again. Word search and first-seen times remain available.
+The content hash covers the title and full body. A changed hash clears the old embedding while saving the article and index job together. Model name and dimension live with each embedding; startup rejects incompatible data. With the worker stopped, rebuilding clears only embeddings and metadata and queues each stored article again. Word search and first-seen times remain available.
+
+The embedder validates model output once. The pipeline and index trust the shared `Vector` type. Each pooled database connection registers pgvector when it opens, before any indexing or search call. Robots parsing, article extraction and embedding use the same thread helper. It keeps the concurrency permit until the thread exits, including after repeated cancellation.

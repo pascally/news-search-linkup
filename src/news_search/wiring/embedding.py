@@ -1,12 +1,15 @@
 from hashlib import file_digest
 from pathlib import Path
 from tempfile import NamedTemporaryFile
+from typing import TYPE_CHECKING
 
 from psycopg import AsyncConnection
 from psycopg_pool import AsyncConnectionPool
 
 from news_search.embed.contract import Embedder
-from news_search.index.postgres import PostgresIndex
+
+if TYPE_CHECKING:
+    from news_search.index.postgres import PostgresIndex
 
 MODEL = "sentence-transformers/all-MiniLM-L6-v2"
 DIMENSION = 384
@@ -50,6 +53,7 @@ def prepare_assets(path: Path) -> None:
             with NamedTemporaryFile(dir=path, delete=False) as pending:
                 temporary = Path(pending.name)
                 try:
+                    # Qdrant hosts the ONNX export of sentence-transformers/all-MiniLM-L6-v2.
                     url = f"https://huggingface.co/Qdrant/all-MiniLM-L6-v2-onnx/resolve/{REVISION}/{name}"
                     with client.stream("GET", url) as response:
                         response.raise_for_status()
@@ -79,4 +83,6 @@ def build_embedder(
 def build_index(
     pool: AsyncConnectionPool[AsyncConnection[tuple[object, ...]]],
 ) -> PostgresIndex:
+    from news_search.index.postgres import PostgresIndex
+
     return PostgresIndex(pool, model=MODEL, dimension=DIMENSION)
