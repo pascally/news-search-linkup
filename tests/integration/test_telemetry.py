@@ -4,11 +4,14 @@ import json
 import logging
 import os
 from dataclasses import replace
+from functools import partial
 from uuid import uuid4
 
 import httpx
 import psycopg
 import pytest
+from opentelemetry.sdk.trace import TracerProvider
+from opentelemetry.sdk.trace.id_generator import RandomIdGenerator
 
 from news_search.config import load_config
 from news_search.storage.migrate import migrate
@@ -26,6 +29,15 @@ def test_telemetry_backend_has_metrics_linked_traces_and_source_logs(
     key = uuid4().hex
     feed = f"https://{key}.test/feed"
     original_client = httpx.AsyncClient
+
+    class LeadingZeroIds(RandomIdGenerator):
+        def generate_trace_id(self) -> int:
+            return (super().generate_trace_id() >> 8) | 1
+
+    monkeypatch.setattr(
+        "news_search.telemetry.TracerProvider",
+        partial(TracerProvider, id_generator=LeadingZeroIds()),
+    )
 
     def respond(request: httpx.Request) -> httpx.Response:
         if request.url.path == "/robots.txt":
@@ -194,7 +206,7 @@ def test_telemetry_backend_has_metrics_linked_traces_and_source_logs(
                             numbers = []
                             attempt_trace_ids = set()
                             for summary in found:
-                                attempt_trace_ids.add(summary["traceID"])
+                                attempt_trace_ids.add(int(summary["traceID"], 16))
                                 response = await api.get(
                                     f"/api/datasources/proxy/uid/news-traces/api/traces/{summary['traceID']}"
                                 )
@@ -234,7 +246,7 @@ def test_telemetry_backend_has_metrics_linked_traces_and_source_logs(
                                 for record in failures
                             ) == [(1, "retry"), (2, "dead_letter")]
                             assert {
-                                record["trace_id"] for record in failures
+                                int(record["trace_id"], 16) for record in failures
                             } == attempt_trace_ids
                             break
                     await asyncio.sleep(0.5)
