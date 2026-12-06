@@ -127,6 +127,12 @@ Run `make check-integration` against local Postgres. Its default admin URL is `p
 
 ## Worker concurrency
 
+The limits answer three questions:
+
+1. **May this job start?** Gate 1 shares work between sites. Procrastinate allows eight running jobs overall and one per original hostname. Each feed can have one waiting poll.
+2. **May this request go out?** Gate 2 protects publishers. The fetcher allows two active requests per actual hostname and eight total. Spacing, `Retry-After` pauses and robots rules apply before a request starts.
+3. **Can our machine take the work?** Gate 3 bounds local resources. At most two article extractions run at once. Queue operations and storage share up to ten pooled database connections.
+
 A job slot stays occupied while its handler awaits another limit. Awaiting frees the event loop so other tasks can run. It does not release the job slot.
 
 | Limit | Default | When it is held |
@@ -142,9 +148,11 @@ A job slot stays occupied while its handler awaits another limit. Awaiting frees
 
 The pool maximum is `NEWS_WORKER_CONCURRENCY + 2`. The extra pooled connections are shared headroom, not reserved connections. Procrastinate's notification listener uses one additional standalone connection outside that pool.
 
-For direct requests, the job's hostname mutex is stricter than the fetcher's per-site limit. The limit of two matters when jobs for different original hostnames redirect to the same destination. It also protects direct concurrent callers of the fetcher. A request to the destination uses its own pacing, cooldown and request permits.
+Some limits overlap. The HTTPX connection pool mirrors the fetcher's eight-request total as a transport limit. For direct requests, the job's hostname mutex is stricter than the fetcher's per-site limit. Robots downloads and redirect hops still pass through the request limits. The limit of two matters when jobs for different original hostnames redirect to the same destination, including its robots file. It also protects direct concurrent callers of the fetcher. A request to the destination uses its own pacing, cooldown and request permits.
 
 Waiting for HTTP admission holds neither a per-site nor a total HTTP permit. It still holds the enclosing job slot and original hostname mutex. Eight jobs waiting on eight paused hostnames can fill all eight job slots. Eight different original hosts redirecting to one paused destination can do the same. A healthy ninth job then stays queued even if no HTTP request is active. The ten-second request deadline begins after admission and does not bound that wait.
+
+For this POC with a handful of feeds, keep that waiting behavior. The mitigation is to raise `NEWS_WORKER_CONCURRENCY` so jobs waiting on site pauses leave headroom for healthy sites. Keep `NEWS_FETCH_PER_SITE`, `NEWS_FETCH_TOTAL` and `NEWS_EXTRACT_CONCURRENCY` unchanged. The database pool maximum rises with job concurrency, and more jobs can retain downloaded pages. This mitigates saturation but does not guarantee a free slot for every possible mix of sites.
 
 A retry scheduled for later in Postgres holds no job slot or execution mutex. Newly claimed jobs for that paused site can still wait inside the fetcher. Heartbeats run as background tasks. The recovery task needs a job slot, and its priority cannot preempt running handlers. The current scheduler therefore limits how many slots one original hostname can occupy. It does not guarantee healthy-site progress when every job slot is occupied.
 
