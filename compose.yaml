@@ -1,0 +1,94 @@
+services:
+  postgres:
+    image: postgres:18.3-alpine@sha256:54451ecb8ab38c24c3ec123f2fd501303a3a1856a5c66e98cecf2460d5e1e9d7
+    environment:
+      POSTGRES_USER: news
+      POSTGRES_PASSWORD: news
+      POSTGRES_DB: news
+    ports: ["127.0.0.1:${NEWS_DB_PORT:-55432}:5432"]
+    volumes: ["postgres-data:/var/lib/postgresql"]
+    mem_limit: ${NEWS_POSTGRES_MEMORY:-1536m}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U news -d news"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+  migrate:
+    build: .
+    image: news-search:local
+    command: ["migrate"]
+    environment:
+      NEWS_DATABASE_URL: postgresql://news:news@postgres:5432/news
+    mem_limit: ${NEWS_WORKER_MEMORY:-512m}
+    cpus: ${NEWS_WORKER_CPUS:-0.5}
+    depends_on:
+      postgres: {condition: service_healthy}
+  worker:
+    image: news-search:local
+    build: .
+    init: true
+    read_only: true
+    tmpfs: ["/tmp:size=64m"]
+    stop_grace_period: 30s
+    restart: unless-stopped
+    environment:
+      NEWS_DATABASE_URL: postgresql://news:news@postgres:5432/news
+      NEWS_FEED_URLS: ${NEWS_FEED_URLS:-https://feeds.bbci.co.uk/news/world/rss.xml}
+      NEWS_LOG_LEVEL: ${NEWS_LOG_LEVEL:-INFO}
+      NEWS_OTLP_ENDPOINT: http://grafana:4318
+      NEWS_POLL_SECONDS: ${NEWS_POLL_SECONDS:-300}
+      NEWS_WORKER_CONCURRENCY: ${NEWS_WORKER_CONCURRENCY:-8}
+      NEWS_EXTRACT_CONCURRENCY: ${NEWS_EXTRACT_CONCURRENCY:-2}
+      NEWS_FETCH_USER_AGENT: ${NEWS_FETCH_USER_AGENT:-news-search/0.1 (+https://github.com/pascally)}
+      NEWS_FETCH_TOTAL: ${NEWS_FETCH_TOTAL:-8}
+      NEWS_FETCH_PER_SITE: ${NEWS_FETCH_PER_SITE:-2}
+      NEWS_FETCH_TIMEOUT_SECONDS: ${NEWS_FETCH_TIMEOUT_SECONDS:-10}
+      NEWS_FETCH_MIN_DELAY_SECONDS: ${NEWS_FETCH_MIN_DELAY_SECONDS:-1}
+      NEWS_FETCH_MAX_BYTES: ${NEWS_FETCH_MAX_BYTES:-5242880}
+      NEWS_FETCH_MAX_REDIRECTS: ${NEWS_FETCH_MAX_REDIRECTS:-5}
+      NEWS_FETCH_MAX_RETRY_AFTER_SECONDS: ${NEWS_FETCH_MAX_RETRY_AFTER_SECONDS:-300}
+      NEWS_ROBOTS_CACHE_SECONDS: ${NEWS_ROBOTS_CACHE_SECONDS:-86400}
+      NEWS_RETRY_ATTEMPTS: ${NEWS_RETRY_ATTEMPTS:-5}
+      NEWS_RETRY_BASE_SECONDS: ${NEWS_RETRY_BASE_SECONDS:-5}
+      NEWS_RETRY_MAX_SECONDS: ${NEWS_RETRY_MAX_SECONDS:-300}
+      NEWS_STALLED_SECONDS: ${NEWS_STALLED_SECONDS:-60}
+      NEWS_DB_TIMEOUT_SECONDS: ${NEWS_DB_TIMEOUT_SECONDS:-10}
+    mem_limit: ${NEWS_WORKER_MEMORY:-512m}
+    cpus: ${NEWS_WORKER_CPUS:-0.5}
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+    healthcheck:
+      test: ["CMD", "news", "doctor"]
+      interval: 10s
+      timeout: 15s
+      retries: 6
+  grafana:
+    image: grafana/otel-lgtm:0.42.0@sha256:4985d774edb38c05314eb517b929af7464340d8e025e4aff789d395ca74281f1
+    ports: ["127.0.0.1:${NEWS_GRAFANA_PORT:-3000}:3000", "127.0.0.1:${NEWS_OTLP_PORT:-4318}:4318"]
+    volumes:
+      - grafana-data:/data
+      - ./observability/provisioning:/etc/grafana/provisioning:ro
+      - ./observability/ingestion.json:/etc/grafana/dashboards/ingestion.json:ro
+    environment:
+      GF_PATHS_PROVISIONING: /etc/grafana/provisioning
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GOMEMLIMIT: 96MiB
+      GOGC: 50
+    mem_limit: ${NEWS_GRAFANA_MEMORY:-1024m}
+    healthcheck:
+      interval: 5s
+      timeout: 5s
+      retries: 60
+      start_period: 30s
+  fixtures:
+    profiles: ["fixtures"]
+    build: .
+    image: news-search:local
+    entrypoint: ["python", "tests/fixtures/serve.py"]
+    mem_limit: 128m
+volumes:
+  postgres-data:
+  grafana-data:

@@ -24,22 +24,20 @@ jobs:
     name: Integration tests
     needs: checks
     runs-on: ubuntu-24.04
-    services:
-      postgres:
-        image: postgres:18.3-alpine
-        env:
-          POSTGRES_USER: news
-          POSTGRES_PASSWORD: news
-          POSTGRES_DB: news
-        ports:
-          - 55432:5432
-        options: >-
-          --health-cmd "pg_isready -U news -d news"
-          --health-interval 2s --health-timeout 2s --health-retries 15
+    timeout-minutes: 20
+    env:
+      NEWS_FEED_URLS: http://fixtures:8000/feed
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: "0.13.5"
       - run: make setup
+      - run: docker compose --profile fixtures up -d --wait --build
       - run: make check-integration
+      - run: uv run --offline --no-sync python scripts/check_stack.py --runs 1 --output /tmp/news-stack.json
+      - run: cat /tmp/news-stack.json
+      - if: always()
+        run: docker compose logs --tail 60
+      - if: always()
+        run: docker compose --profile fixtures down -v

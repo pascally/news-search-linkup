@@ -21,3 +21,29 @@ All nine cases finished with 16 articles, 16 fetch jobs and 16 pending indexing 
 Drain time runs from worker start, or restart in the interrupted cases, until all sixteen fetch jobs are acknowledged. Restarted workers have only eight articles left to process. Recovery time runs from SIGKILL until the original job is requeued; its median is 1.1961 seconds, with a range of 1.1884–1.2279 seconds.
 
 Time includes interpreter startup, extraction, local database writes and observation polling. Recovery also includes the deliberate stale-threshold wait. Resource bottlenecks were not profiled, so these numbers support no throughput comparison or tuning choice. Default-threshold recovery, process memory and the 100k-article workload remain unmeasured. The integration suite separately forces the shutdown grace period to expire and checks both requeueing and retention as a failed job at the attempt limit.
+
+## Step 3 PR 3: Compose, telemetry and resource checks
+
+Run `NEWS_FEED_URLS=http://fixtures:8000/feed docker compose --profile fixtures up -d --wait --build`, then `uv run --offline --no-sync python scripts/check_stack.py`. The script is committed. A full verification was estimated at 10–15 minutes including image setup; the images were cached. It uses Python 3.14.9, Postgres 18.3, LGTM 0.42.0 and the OpenTelemetry SDK 1.46.1 on an Apple Silicon developer host. Docker exposes 12 cores and about 7.75 GiB usable memory. The worker has a 0.5-core quota.
+
+Three repetitions each cover normal ingestion, SIGKILL and SIGTERM on sixteen saved-response variants. Every case produced sixteen expected articles and indexing jobs. Rerunning discovery changed no hashes, counts or discovery times. Hard kills happen after the eighth article commit and before acknowledgement. The stale threshold is accelerated to 0.5 seconds, with a deliberate 0.6-second wait. Recovery time is not a prediction for the default 60-second threshold.
+
+| Mode | Drain seconds, runs 1 / 2 / 3 | Median | Range |
+|---|---|---:|---|
+| baseline | 4.7261 / 4.5407 / 7.5822 | 4.7261 | 4.5407–7.5822 |
+| crash | 4.0163 / 6.5969 / 4.1492 | 4.1492 | 4.0163–6.5969 |
+| graceful | 6.2925 / 3.8377 / 3.9579 | 3.9579 | 3.8377–6.2925 |
+
+Hard-kill recovery seconds were 3.8193, 6.1782, 3.8090; median 3.8193, range 3.8090–6.1782.
+
+| Container | Sampled peak anonymous memory | Budget |
+|---|---:|---:|
+| worker | 225.9 MiB | 512 MiB |
+| postgres | 37.0 MiB | 1536 MiB |
+| grafana | 635.2 MiB | 1024 MiB |
+
+Memory is the cgroup `memory.stat` field `anon`, not `docker stats` or file cache. The sampler reads all three containers and sleeps 0.2 seconds between samples; Docker command time adds to that interval. The worker peak includes the replay parent, child workers and health checks in the same container. These are sampled peaks, not the kernel's maximum. The script checks CPU quota and memory caps. Articles remained identical after restarting Postgres and LGTM, and the provisioned dashboard was available again.
+
+Limits: this checks correctness and the local resource budgets on a small corpus. The host was shared and the integration suite ran during part of the measurement. Times include process startup, telemetry flushing and Docker control operations. No throughput bottleneck or SDK overhead was isolated. The final throughput, latency, freshness and scale targets remain unmeasured.
+
+After the verifier review fixes, one additional repetition of all three modes passed with the final checks. It also compared pending indexing-job payloads across the Postgres restart and fetched an existing trace after LGTM restarted. The nine-run table above remains the measurement set.

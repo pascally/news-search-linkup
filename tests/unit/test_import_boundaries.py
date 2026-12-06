@@ -13,7 +13,7 @@ ALLOWED = {
     "collect": {"model", "collect.contract"},
     "process": {"model", "process.canonical_url", "process.dedup"},
     "storage": {"model", "storage"},
-    "pipelines": {"model", "storage", "collect.contract"},
+    "pipelines": {"model", "storage", "collect.contract", "telemetry"},
     "wiring": {
         "wiring",
         "collect",
@@ -22,6 +22,7 @@ ALLOWED = {
         "process",
         "storage",
         "pipelines",
+        "telemetry",
     },
 }
 
@@ -53,6 +54,18 @@ def test_imports_point_one_way() -> None:
 def test_shared_model_has_no_project_dependencies() -> None:
     for name in imports(ROOT / "model.py"):
         assert not name.startswith("news_search"), f"model.py imports {name}"
+
+
+def test_opentelemetry_stays_in_telemetry_and_pipelines() -> None:
+    for source in ROOT.rglob("*.py"):
+        if (
+            source.name == "telemetry.py"
+            or source.relative_to(ROOT).parts[0] == "pipelines"
+        ):
+            continue
+        assert not any(name.startswith("opentelemetry") for name in imports(source)), (
+            source
+        )
 
 
 def test_processing_does_not_depend_on_feed_context() -> None:

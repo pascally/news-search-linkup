@@ -13,6 +13,7 @@ from procrastinate.worker import Worker
 from psycopg import errors
 
 from news_search.collect.contract import FetchError
+from news_search.telemetry import Telemetry
 
 _CONNECTION_ERROR_FAMILY = "08"
 _TRANSACTION_ROLLBACK_FAMILY = "40"
@@ -129,7 +130,12 @@ class RetryPolicy(BaseRetryStrategy):
 
 
 async def recover_jobs(
-    app: App, *, max_attempts: int, stalled_seconds: float, logger: Logger
+    app: App,
+    *,
+    max_attempts: int,
+    stalled_seconds: float,
+    logger: Logger,
+    telemetry: Telemetry,
 ) -> None:
     stalled = await app.job_manager.get_stalled_jobs(
         seconds_since_heartbeat=stalled_seconds
@@ -139,9 +145,29 @@ async def recover_jobs(
             continue
         if is_last_attempt(job, max_attempts):
             await app.job_manager.finish_job(job, Status.FAILED, delete_job=False)
+            telemetry.failure(
+                job.task_name,
+                str(
+                    job.task_kwargs.get(
+                        "url", job.task_kwargs.get("feed_url", job.task_name)
+                    )
+                ),
+                will_retry=False,
+                job_id=job.id,
+            )
             logger.error(
                 "Stalled job exhausted attempts: %s %s", job.id, job.task_kwargs
             )
             continue
         await app.job_manager.retry_job(job)
+        telemetry.failure(
+            job.task_name,
+            str(
+                job.task_kwargs.get(
+                    "url", job.task_kwargs.get("feed_url", job.task_name)
+                )
+            ),
+            will_retry=True,
+            job_id=job.id,
+        )
         logger.warning("Handled stalled job: %s %s", job.id, job.task_kwargs)

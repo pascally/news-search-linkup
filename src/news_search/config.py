@@ -25,6 +25,7 @@ class Config:
     retry_base_seconds: float
     retry_max_seconds: float
     stalled_seconds: float
+    otlp_endpoint: str | None
 
 
 def describe_config(config: Config) -> dict[str, str | int | float]:
@@ -42,6 +43,9 @@ def describe_config(config: Config) -> dict[str, str | int | float]:
         "NEWS_RETRY_BASE_SECONDS": config.retry_base_seconds,
         "NEWS_RETRY_MAX_SECONDS": config.retry_max_seconds,
         "NEWS_STALLED_SECONDS": config.stalled_seconds,
+        "NEWS_OTLP_ENDPOINT": ""
+        if config.otlp_endpoint is None
+        else _public_url(config.otlp_endpoint),
         "NEWS_FETCH_USER_AGENT": config.fetch_user_agent,
         "NEWS_FETCH_PER_SITE": limits.per_site,
         "NEWS_FETCH_TOTAL": limits.total,
@@ -156,6 +160,12 @@ def load_config(env: Mapping[str, str]) -> Config:
         "NEWS_DATABASE_URL",
         {"postgresql", "postgres"},
     )
+    raw_endpoint = env.get("NEWS_OTLP_ENDPOINT", "")
+    endpoint = (
+        None
+        if raw_endpoint == ""
+        else _url(raw_endpoint, "NEWS_OTLP_ENDPOINT", {"http", "https"}).rstrip("/")
+    )
     return Config(
         log_level=level,
         fetch_user_agent=user_agent,
@@ -180,6 +190,7 @@ def load_config(env: Mapping[str, str]) -> Config:
         retry_base_seconds=_duration(env, "NEWS_RETRY_BASE_SECONDS", 5),
         retry_max_seconds=_duration(env, "NEWS_RETRY_MAX_SECONDS", 300),
         stalled_seconds=stalled_seconds,
+        otlp_endpoint=endpoint,
         fetch=FetchLimits(
             per_site=_integer(env, "NEWS_FETCH_PER_SITE", defaults.per_site),
             total=_integer(env, "NEWS_FETCH_TOTAL", defaults.total),
