@@ -114,12 +114,51 @@ export NEWS_FEED_URLS=https://feeds.bbci.co.uk/news/world/rss.xml
 uv run news worker
 ```
 
-Migrations can be repeated. The worker refuses a missing or incompatible schema and gives a remedy. One worker consumes the `poll` and `fetch` queues. It leaves the `index` queue pending. Procrastinate and storage share one Psycopg connection pool for the worker lifetime, capped at worker concurrency plus two connections. Each storage operation commits or rolls back before returning its connection. Stop normally with Ctrl-C or SIGTERM to let Procrastinate drain running jobs. Automatic recovery after a hard kill is PR 2 work.
+Migrations can be repeated. The worker refuses a missing or incompatible schema and gives a remedy. One worker consumes the `poll`, `fetch` and `maintenance` queues. It leaves the `index` queue pending. Procrastinate and storage share one Psycopg connection pool for the worker lifetime, capped at worker concurrency plus two connections. Each storage operation commits or rolls back before returning its connection. Stop normally with Ctrl-C or SIGTERM to let Procrastinate drain running jobs. Startup and periodic recovery handle jobs left running after a hard kill.
 
-Each feed has one durable next poll, scheduled before its download. A failed feed keeps polling. ETag and Last-Modified advance with discoveries and fetch jobs in one transaction. A 304 adds no discoveries but updates returned validators; absent headers keep their previous values. The same discovered URL never schedules a second fetch. Feed downloads share the existing robots cache, spacing, cooldowns, deadlines and decoded body cap. They also accept RSS, Atom, XML and plain text MIME types. A cross-origin redirect drops conditional headers.
+Each feed has at most one waiting poll. Temporary failures reuse the current job through Procrastinate retries. Success or a final failure schedules the next cycle. The delay subtracts the current attempt's elapsed time, preserving the configured interval when the attempt finishes within it. A failed feed keeps polling. ETag and Last-Modified advance with discoveries and fetch jobs in one transaction. A 304 adds no discoveries but updates returned validators; absent headers keep their previous values. The same discovered URL never schedules a second fetch. Feed downloads share the existing robots cache, spacing, cooldowns, deadlines and decoded body cap. They also accept RSS, Atom, XML and plain text MIME types. A cross-origin redirect drops conditional headers.
 
 Poll and fetch jobs use Procrastinate's hostname mutex. At most one job for a hostname runs, so a paused site cannot occupy all job slots when concurrency is at least two. Concurrency one runs serially. A future poll does not block a ready article. The HTTP limits still cap redirects, whose destination may differ from the job's original hostname.
 
 Articles use the canonical URL as their unique key. Equal text hashes add no index job. Changed text replaces the current article and queues its expected hash in the same transaction. Completing the discovery in that transaction makes repeated fetch delivery harmless, even after another URL updates the article. The hash does not prevent the original page download.
 
 Run `make check-integration` against local Postgres. Its default admin URL is `postgresql://news:news@localhost:55432/news`; override it with `NEWS_TEST_DATABASE_URL`. The test user must be able to create and drop temporary databases. The tests use saved feed and page responses through an HTTP mock, never publishers. CI starts the same Postgres image. Stop the disposable service with `docker stop news-search-step3-test` when finished.
+
+
+## Retries and failed jobs
+
+| Variable | Default | Effect |
+|---|---|---|
+| `NEWS_RETRY_ATTEMPTS` | `5` | Automatic attempt limit, including the first execution |
+| `NEWS_RETRY_BASE_SECONDS` | `5` | Initial backoff window; it doubles after each failure |
+| `NEWS_RETRY_MAX_SECONDS` | `300` | Maximum backoff window |
+| `NEWS_STALLED_SECONDS` | `60` | Worker heartbeat age that permits recovery |
+
+The retry delay is randomly chosen between half and all of the current backoff window. A 429 or 503 retry uses the longer of that delay and the remaining site pause. The pause has its own cap, `NEWS_FETCH_MAX_RETRY_AFTER_SECONDS`, and can exceed the backoff window. Queued retries persist across restarts and consume no active job slot. Counts must be positive integers and durations positive finite seconds. Unrepresentable durations and a stale threshold that rounds its heartbeat interval to zero fail with a remedy.
+
+Recovery runs at startup and once a minute. Its native priority is higher than ordinary ingestion jobs, so it is claimed at the next free slot instead of waiting behind an article backlog. A missing heartbeat or one older than the threshold makes its running jobs eligible. A live heartbeat protects long tasks. The heartbeat interval is the smaller of ten seconds and one third of the threshold. Normal termination drains active work. If the library's shutdown grace period expires, cancellation is retryable within the same attempt limit. Failed jobs are retained when that limit is exhausted.
+
+Procrastinate's native `failed` jobs are the dead-letter store. `delete_jobs="never"` retains the jobs and their event history. Their payloads keep the source, original discovery time and traceparent. The exception traceback is in the worker logs, not the job table. Keep those logs, for example with `uv run news worker 2>>worker.log`; centralized telemetry arrives in PR 3.
+
+Use the native Procrastinate administration shell through this small launcher. It opens an app with our settings without requiring a global client. It adds no job commands. Procrastinate marks this shell experimental; its version is pinned.
+
+```sh
+uv run python scripts/procrastinate_shell.py list_jobs status=failed details
+uv run python scripts/procrastinate_shell.py retry 123
+uv run python scripts/procrastinate_shell.py list_jobs id=123 details
+uv run python scripts/procrastinate_shell.py
+```
+
+Replace 123 with the job ID. Retrying preserves its ID, payload and previous events. The native attempt counter is retained and increments at manual requeue as well as completion; after manual retries it is not an exact execution count. The automatic budget is not reset, so a manual retry of an exhausted job gets one additional execution. The native event table distinguishes automatic `deferred_for_retry` events from manual `retried` events.
+
+## Saved-input restart check
+
+```sh
+uv run --offline --no-sync python scripts/replay_ingestion.py --verify-restart
+```
+
+This takes under five minutes on the development machine. It uses local Postgres at `NEWS_TEST_DATABASE_URL`, defaulting to the disposable service on port 55432. The database user must create and drop temporary databases. Every publisher response is supplied by an HTTP mock using saved fixtures. No public connection is made.
+
+Each of three repetitions runs normal ingestion, SIGKILL and SIGTERM against separate temporary databases. The worker pauses after eight of sixteen article commits, before acknowledging that fetch job. The SIGKILL case restarts after an accelerated 0.5-second stale threshold. The SIGTERM case releases the paused job and verifies that it succeeds before exit, then restarts to finish the queued work. All cases compare canonical URLs and text hashes, pending index jobs, discovery times and counts after replaying the feed again. Indexing jobs remain pending.
+
+Use `--runs 1` for the shorter CI check and `--output PATH` to save the JSON report. Recovery time runs from SIGKILL until the original job is requeued. Drain time runs from worker start, or restart in the interrupted cases, until all sixteen fetch jobs are acknowledged. This is a correctness check on a small synthetic corpus. The final scale and resource measurements remain in step 6.

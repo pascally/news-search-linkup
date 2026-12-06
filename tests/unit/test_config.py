@@ -140,3 +140,56 @@ def test_configuration_report_hides_libpq_query_credentials() -> None:
     assert report["NEWS_DATABASE_URL"] == "postgresql://localhost/news"
     assert report["NEWS_SEARCH_DATABASE_URL"] == "postgresql://localhost/news"
     assert "example-test-secret" not in str(report)
+
+
+def test_reliability_settings_are_configurable() -> None:
+    defaults = load_config({})
+    assert (
+        defaults.retry_attempts,
+        defaults.retry_base_seconds,
+        defaults.retry_max_seconds,
+        defaults.stalled_seconds,
+    ) == (5, 5, 300, 60)
+    config = load_config(
+        {
+            "NEWS_RETRY_ATTEMPTS": "2",
+            "NEWS_RETRY_BASE_SECONDS": "0.5",
+            "NEWS_RETRY_MAX_SECONDS": "10",
+            "NEWS_STALLED_SECONDS": "3",
+        }
+    )
+    assert (
+        config.retry_attempts,
+        config.retry_base_seconds,
+        config.retry_max_seconds,
+        config.stalled_seconds,
+    ) == (2, 0.5, 10, 3)
+
+
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [
+        ("NEWS_RETRY_ATTEMPTS", "0"),
+        ("NEWS_RETRY_BASE_SECONDS", "nan"),
+        ("NEWS_RETRY_MAX_SECONDS", "-1"),
+        ("NEWS_STALLED_SECONDS", "0"),
+    ],
+)
+def test_bad_reliability_settings_have_a_remedy(name: str, value: str) -> None:
+    with pytest.raises(ValueError, match=name):
+        load_config({name: value})
+
+
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [
+        ("NEWS_RETRY_BASE_SECONDS", "1e308"),
+        ("NEWS_RETRY_MAX_SECONDS", "1e308"),
+        ("NEWS_STALLED_SECONDS", "5e-324"),
+    ],
+)
+def test_unrepresentable_reliability_durations_fail_at_config_load(
+    name: str, value: str
+) -> None:
+    with pytest.raises(ValueError, match=name):
+        load_config({name: value})
