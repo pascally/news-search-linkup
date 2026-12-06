@@ -23,10 +23,21 @@ class JobInterrupted(Exception):
     pass
 
 
-def is_last_attempt(job: Job, max_attempts: int) -> bool:
+def job_attempt(job: Job) -> int:
     # Procrastinate records the current execution after asking for its retry decision.
-    current_attempt = job.attempts + 1
-    return current_attempt >= max_attempts
+    return job.attempts + 1
+
+
+def is_last_attempt(job: Job, max_attempts: int) -> bool:
+    return job_attempt(job) >= max_attempts
+
+
+def job_source(job: Job) -> str | None:
+    for key in ("url", "feed_url"):
+        value = job.task_kwargs.get(key)
+        if isinstance(value, str):
+            return value
+    return None
 
 
 def is_retryable(exception: BaseException) -> bool:
@@ -112,7 +123,7 @@ class RetryPolicy(BaseRetryStrategy):
     def get_retry_decision(
         self, *, exception: BaseException, job: Job
     ) -> RetryDecision | None:
-        if not is_retryable(exception) or is_last_attempt(job, self.max_attempts):
+        if not self.will_retry(exception=exception, job=job):
             return None
         # Check the cap before doubling so huge attempt counters cannot overflow.
         doublings_to_cap = log2(self.cap) - log2(self.base)
@@ -127,6 +138,9 @@ class RetryPolicy(BaseRetryStrategy):
         if isinstance(exception, FetchError) and exception.status_code in {429, 503}:
             delay = max(delay, self.retry_after(exception.url))
         return RetryDecision(retry_at=self.utcnow() + timedelta(seconds=delay))
+
+    def will_retry(self, *, exception: BaseException, job: Job) -> bool:
+        return is_retryable(exception) and not is_last_attempt(job, self.max_attempts)
 
 
 async def recover_jobs(
@@ -143,17 +157,16 @@ async def recover_jobs(
     for job in stalled:
         if job.queue not in {"poll", "fetch", "maintenance"}:
             continue
+        source = job_source(job)
+        attempt = job_attempt(job)
         if is_last_attempt(job, max_attempts):
             await app.job_manager.finish_job(job, Status.FAILED, delete_job=False)
             telemetry.failure(
                 job.task_name,
-                str(
-                    job.task_kwargs.get(
-                        "url", job.task_kwargs.get("feed_url", job.task_name)
-                    )
-                ),
+                source,
                 will_retry=False,
                 job_id=job.id,
+                attempt=attempt,
             )
             logger.error(
                 "Stalled job exhausted attempts: %s %s", job.id, job.task_kwargs
@@ -162,12 +175,9 @@ async def recover_jobs(
         await app.job_manager.retry_job(job)
         telemetry.failure(
             job.task_name,
-            str(
-                job.task_kwargs.get(
-                    "url", job.task_kwargs.get("feed_url", job.task_name)
-                )
-            ),
+            source,
             will_retry=True,
             job_id=job.id,
+            attempt=attempt,
         )
         logger.warning("Handled stalled job: %s %s", job.id, job.task_kwargs)

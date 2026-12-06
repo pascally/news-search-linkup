@@ -40,6 +40,19 @@ def test_invalid_telemetry_endpoint_has_a_remedy(endpoint: str) -> None:
         load_config({"NEWS_OTLP_ENDPOINT": endpoint})
 
 
+def test_telemetry_export_interval_is_reported_and_configurable() -> None:
+    assert load_config({}).telemetry_export_seconds == 15
+    config = load_config({"NEWS_TELEMETRY_EXPORT_SECONDS": "1"})
+    assert config.telemetry_export_seconds == 1
+    assert describe_config(config)["NEWS_TELEMETRY_EXPORT_SECONDS"] == 1
+
+
+@pytest.mark.parametrize("value", ["0", "-1", "nan", "inf", "bad", "5e-324", "1e100"])
+def test_invalid_telemetry_export_interval_has_a_remedy(value: str) -> None:
+    with pytest.raises(ValueError, match="NEWS_TELEMETRY_EXPORT_SECONDS"):
+        load_config({"NEWS_TELEMETRY_EXPORT_SECONDS": value})
+
+
 def test_fetch_user_agent_is_configurable() -> None:
     value = "review-bot/1.0 (+https://example.test/contact)"
     config = load_config({"NEWS_FETCH_USER_AGENT": value})

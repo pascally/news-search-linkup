@@ -5,12 +5,35 @@ import psycopg
 import pytest
 from procrastinate.exceptions import ConnectorException
 from procrastinate.jobs import Job
+from procrastinate.types import JSONDict
 
 from news_search.collect.contract import FetchError
 from news_search.process.extract import ExtractionError
-from news_search.wiring.reliability import RetryPolicy
+from news_search.wiring.reliability import RetryPolicy, job_source
 
 NOW = datetime(2026, 12, 6, tzinfo=UTC)
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "expected"),
+    [
+        (
+            {"url": "https://example.test/a", "feed_url": "https://example.test/feed"},
+            "https://example.test/a",
+        ),
+        ({"feed_url": "https://example.test/feed"}, "https://example.test/feed"),
+        ({"timestamp": 123}, None),
+    ],
+)
+def test_job_source_is_a_url_or_absent(kwargs: JSONDict, expected: str | None) -> None:
+    job = Job(
+        task_name="recover",
+        queue="maintenance",
+        lock=None,
+        queueing_lock=None,
+        task_kwargs=kwargs,
+    )
+    assert job_source(job) == expected
 
 
 def policy(*, jitter: float = 1, pause: float = 0) -> RetryPolicy:

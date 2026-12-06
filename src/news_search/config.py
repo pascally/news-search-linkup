@@ -2,6 +2,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import timedelta
 from math import isfinite
+from threading import TIMEOUT_MAX
 from urllib.parse import urlsplit
 
 from news_search.model import FetchLimits
@@ -26,6 +27,7 @@ class Config:
     retry_max_seconds: float
     stalled_seconds: float
     otlp_endpoint: str | None
+    telemetry_export_seconds: float
 
 
 def describe_config(config: Config) -> dict[str, str | int | float]:
@@ -43,6 +45,7 @@ def describe_config(config: Config) -> dict[str, str | int | float]:
         "NEWS_RETRY_BASE_SECONDS": config.retry_base_seconds,
         "NEWS_RETRY_MAX_SECONDS": config.retry_max_seconds,
         "NEWS_STALLED_SECONDS": config.stalled_seconds,
+        "NEWS_TELEMETRY_EXPORT_SECONDS": config.telemetry_export_seconds,
         "NEWS_OTLP_ENDPOINT": ""
         if config.otlp_endpoint is None
         else _public_url(config.otlp_endpoint),
@@ -166,6 +169,13 @@ def load_config(env: Mapping[str, str]) -> Config:
         if raw_endpoint == ""
         else _url(raw_endpoint, "NEWS_OTLP_ENDPOINT", {"http", "https"}).rstrip("/")
     )
+    export_seconds = _number(
+        env, "NEWS_TELEMETRY_EXPORT_SECONDS", 15, maximum=TIMEOUT_MAX
+    )
+    if export_seconds < 0.001:
+        raise ValueError(
+            "Invalid NEWS_TELEMETRY_EXPORT_SECONDS. Set at least 0.001 seconds."
+        )
     return Config(
         log_level=level,
         fetch_user_agent=user_agent,
@@ -191,6 +201,7 @@ def load_config(env: Mapping[str, str]) -> Config:
         retry_max_seconds=_duration(env, "NEWS_RETRY_MAX_SECONDS", 300),
         stalled_seconds=stalled_seconds,
         otlp_endpoint=endpoint,
+        telemetry_export_seconds=export_seconds,
         fetch=FetchLimits(
             per_site=_integer(env, "NEWS_FETCH_PER_SITE", defaults.per_site),
             total=_integer(env, "NEWS_FETCH_TOTAL", defaults.total),

@@ -524,11 +524,11 @@ sequenceDiagram
     participant I as Pending index queue
     participant C as Local OTLP collector
     rect rgb(225,245,238)
-        Note over P: New trace linked to queued poll context
+        Note over P: New trace with job ID and attempt, linked to queued context
         P->>P: fetch_feed, parse_feed, discover spans
         P->>Q: Fetch job with discovery span's traceparent
         Q->>A: Original URL, first-seen time and traceparent
-        Note over A: New trace linked to discovery span
+        Note over A: New trace with job ID and attempt, linked to discovery
         A->>A: Completion check, then fetch, extract and store spans
         A->>I: Index job with storage span's traceparent, in article transaction
         A-->>Q: Acknowledge after commit
@@ -537,4 +537,6 @@ sequenceDiagram
     end
 ```
 
-The completion check can end a repeated delivery before another HTTP request. Storage retains its transactional guard. Trace context is linked across the queue rather than making a long-lived parent span. The indexing consumer will follow the same rule in step 4. No stored outcome is reported as indexed. `telemetry.py` owns providers, exporters, JSON logging and propagation. Pipeline code names the stages. Wiring passes the telemetry object and supplies the native worker middleware; stages and storage make no OpenTelemetry calls.
+The completion check can end a repeated delivery before another HTTP request. Storage retains its transactional guard. Each job attempt has a new trace linked to its producer span. Later polls and retries have their own traces. Continuing a producer's trace would also work and would not require keeping its span open. The indexing consumer will follow the same link rule in step 4. No stored outcome is reported as indexed. `telemetry.py` owns providers, exporters, JSON logging and propagation. Pipeline code names the stages. Wiring passes the telemetry object and supplies the native worker middleware; stages and storage make no OpenTelemetry calls.
+
+Consumer spans carry the native job ID and its attempt counter plus one. Failure logs carry those fields too. One `job_source` helper reads an article URL or feed URL; maintenance jobs have no source URL. `RetryPolicy.will_retry` supplies the decision used by the queue, telemetry and next-poll scheduling. Span and log batches and metric exports share a configurable 15-second interval. Backend tests use one second. The POC keeps 100% tracing until step 6 measures its cost.

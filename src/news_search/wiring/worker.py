@@ -18,8 +18,8 @@ from news_search.telemetry import Telemetry, open_telemetry
 from news_search.wiring.ingest import build_extractor, open_fetcher
 from news_search.wiring.reliability import (
     RetryPolicy,
-    is_last_attempt,
-    is_retryable,
+    job_attempt,
+    job_source,
     recover_jobs,
     retain_cancelled_job,
 )
@@ -46,7 +46,9 @@ async def open_worker(config: Config) -> AsyncIterator[App]:
             "stalled_worker_timeout": config.stalled_seconds,
         },
     )
-    with open_telemetry(config.otlp_endpoint) as telemetry:
+    with open_telemetry(
+        config.otlp_endpoint, export_seconds=config.telemetry_export_seconds
+    ) as telemetry:
         async with _open_worker(config, app, connector, telemetry):
             yield app
 
@@ -61,13 +63,15 @@ async def _open_worker(
         call_next: Callable[[], Awaitable[object]], context: JobContext, worker: Worker
     ) -> object:
         task = context.job.task_name
-        source_value = context.job.task_kwargs.get(
-            "url", context.job.task_kwargs.get("feed_url", task)
-        )
-        source = str(source_value)
+        source = job_source(context.job)
+        attempt = job_attempt(context.job)
         parent = context.job.task_kwargs.get("traceparent")
         with telemetry.consume(
-            "job." + task, source, parent if isinstance(parent, str) else None
+            "job." + task,
+            source,
+            parent if isinstance(parent, str) else None,
+            job_id=context.job.id,
+            attempt=attempt,
         ):
             try:
                 return await call_next()
@@ -75,9 +79,9 @@ async def _open_worker(
                 telemetry.failure(
                     task,
                     source,
-                    will_retry=is_retryable(exc)
-                    and not is_last_attempt(context.job, config.retry_attempts),
+                    will_retry=retry.will_retry(exception=exc, job=context.job),
                     job_id=context.job.id,
+                    attempt=attempt,
                 )
                 raise
 
@@ -126,7 +130,7 @@ async def _open_worker(
             try:
                 await ingest.poll(feed_url)
             except Exception as exc:
-                if not is_retryable(exc) or is_last_attempt(context.job, max_attempts):
+                if not retry.will_retry(exception=exc, job=context.job):
                     await schedule_next_poll(feed_url, started)
                 raise
             else:
@@ -157,7 +161,7 @@ async def _open_worker(
                 telemetry=telemetry,
             )
 
-        with telemetry.stage("worker.startup", "worker"):
+        with telemetry.stage("worker.startup", None):
             await recover_jobs(
                 app,
                 max_attempts=max_attempts,

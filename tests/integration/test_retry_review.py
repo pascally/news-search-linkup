@@ -1,4 +1,5 @@
 import asyncio
+import logging
 from dataclasses import replace
 from datetime import UTC, datetime
 
@@ -48,8 +49,10 @@ def test_only_transient_fetch_failures_retry_and_healthy_work_succeeds(
     failure: str,
     expected_attempts: int,
     expected_requests: int,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
     migrate(database)
+    caplog.set_level(logging.WARNING)
     original_client = httpx.AsyncClient
     requests: list[httpx.Request] = []
     page = (PAGES / "nasa.html").read_bytes()
@@ -132,6 +135,23 @@ def test_only_transient_fetch_failures_retry_and_healthy_work_succeeds(
     if failure == "robots-timeout":
         assert len([r for r in requests if r.url.host == "broken.test"]) == 3
     with psycopg.connect(database) as connection:
+        failed_row = connection.execute(
+            "SELECT id FROM procrastinate_jobs WHERE queue_name = 'fetch' AND status = 'failed'"
+        ).fetchone()
+        assert failed_row is not None
+        outcomes = [
+            record
+            for record in caplog.records
+            if record.name == "news_search.ingest"
+            and getattr(record, "job_id", None) == failed_row[0]
+        ]
+        assert [
+            (getattr(record, "attempt", None), getattr(record, "outcome", None))
+            for record in outcomes
+        ] == [
+            (attempt, "retry" if attempt < expected_attempts else "dead_letter")
+            for attempt in range(1, expected_attempts + 1)
+        ]
         assert connection.execute(
             "SELECT count(*) FROM procrastinate_jobs WHERE queue_name = 'index'"
         ).fetchone() == (1,)

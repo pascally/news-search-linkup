@@ -28,9 +28,10 @@ class JsonFormatter(logging.Formatter):
             "level": record.levelname,
             "logger": record.name,
             "message": record.getMessage(),
-            "trace_id": f"{span.trace_id:032x}",
-            "span_id": f"{span.span_id:016x}",
         }
+        if span.is_valid:
+            payload["trace_id"] = f"{span.trace_id:032x}"
+            payload["span_id"] = f"{span.span_id:016x}"
         for key in ("source", "stage", "outcome", "job_id", "task", "attempt"):
             value = record.__dict__.get(key)
             if isinstance(value, (str, int, float, bool)):
@@ -73,7 +74,13 @@ class Telemetry:
 
     @contextmanager
     def consume(
-        self, task: str, source: str, traceparent: str | None
+        self,
+        task: str,
+        source: str | None,
+        traceparent: str | None,
+        *,
+        job_id: int | None,
+        attempt: int,
     ) -> Iterator[None]:
         links = []
         if traceparent is not None:
@@ -83,18 +90,24 @@ class Telemetry:
             context = get_current_span(parent).get_span_context()
             if context.is_valid:
                 links.append(Link(context))
+        attributes: dict[str, str | int] = {"task": task, "attempt": attempt}
+        if source is not None:
+            attributes["source"] = source
+        if job_id is not None:
+            attributes["job_id"] = job_id
         with self.tracer.start_as_current_span(
             task,
             kind=SpanKind.CONSUMER,
             context=Context(),
             links=links,
-            attributes={"source": source, "task": task},
+            attributes=attributes,
         ):
             yield
 
     @contextmanager
-    def stage(self, name: str, source: str) -> Iterator[None]:
-        with self.tracer.start_as_current_span(name, attributes={"source": source}):
+    def stage(self, name: str, source: str | None) -> Iterator[None]:
+        attributes = {} if source is None else {"source": source}
+        with self.tracer.start_as_current_span(name, attributes=attributes):
             yield
 
     def traceparent(self) -> str | None:
@@ -106,7 +119,13 @@ class Telemetry:
         self.articles.add(1, {"outcome": outcome})
 
     def failure(
-        self, task: str, source: str, *, will_retry: bool, job_id: int | None
+        self,
+        task: str,
+        source: str | None,
+        *,
+        will_retry: bool,
+        job_id: int | None,
+        attempt: int,
     ) -> None:
         outcome = "retry" if will_retry else "dead_letter"
         if will_retry:
@@ -115,16 +134,17 @@ class Telemetry:
             self.dead_letters.add(1, {"task": task})
             if task == "fetch":
                 self.article_outcome("failed")
+        description = task if source is None else f"{task} {source}"
         logging.getLogger("news_search.ingest").log(
             logging.WARNING if will_retry else logging.ERROR,
-            "Job %s: %s %s",
+            "Job %s: %s",
             outcome,
-            task,
-            source,
+            description,
             extra={
                 "source": source,
                 "task": task,
                 "job_id": job_id,
+                "attempt": attempt,
                 "outcome": outcome,
             },
             exc_info=sys.exception() is not None,
@@ -132,30 +152,33 @@ class Telemetry:
 
 
 @contextmanager
-def open_telemetry(endpoint: str | None) -> Iterator[Telemetry]:
+def open_telemetry(
+    endpoint: str | None, *, export_seconds: float
+) -> Iterator[Telemetry]:
     resource = Resource.create({"service.name": "news-worker"})
     traces = TracerProvider(resource=resource)
     logs = LoggerProvider(resource=resource)
     readers = []
     handler = None
+    interval_millis = int(export_seconds * 1000)
     if endpoint is not None:
         traces.add_span_processor(
             BatchSpanProcessor(
                 OTLPSpanExporter(endpoint=endpoint + "/v1/traces", timeout=1),
-                schedule_delay_millis=1000,
+                schedule_delay_millis=interval_millis,
             )
         )
         readers.append(
             PeriodicExportingMetricReader(
                 OTLPMetricExporter(endpoint=endpoint + "/v1/metrics", timeout=1),
-                export_interval_millis=1000,
+                export_interval_millis=interval_millis,
                 export_timeout_millis=2000,
             )
         )
         logs.add_log_record_processor(
             BatchLogRecordProcessor(
                 OTLPLogExporter(endpoint=endpoint + "/v1/logs", timeout=1),
-                schedule_delay_millis=1000,
+                schedule_delay_millis=interval_millis,
             )
         )
         handler = OtlpHandler(logs)

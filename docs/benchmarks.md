@@ -49,3 +49,5 @@ Limits: this checks correctness and the local resource budgets on a small corpus
 After the verifier review fixes, one additional repetition of all three modes passed with the final checks. It also compared pending indexing-job payloads across the Postgres restart and fetched an existing trace after LGTM restarted. The nine-run table above remains the measurement set.
 
 The first Linux CI run passed all 45 integration tests, then hit the replay's 20-second deadline during cold startup. Its parent opened a database connection on each 0.02-second poll while sharing the worker's half-core quota. The parent now polls every 0.2 seconds to leave more CPU time for the child. The deadline and correctness checks stay unchanged. The table above predates this polling change.
+
+PR #6 review changed the default telemetry export interval to 15 seconds. The measurement table used the earlier one-second interval. Backend and replay checks use one second for prompt feedback. These checks do not measure telemetry overhead per article or predict the cost of retaining all traces at the final scale.

@@ -57,6 +57,7 @@ def test_telemetry_backend_has_metrics_linked_traces_and_source_logs(
         retry_base_seconds=0.01,
         retry_max_seconds=0.02,
         fetch=replace(defaults.fetch, min_delay_seconds=0.001),
+        telemetry_export_seconds=1,
         otlp_endpoint=os.environ.get(
             "NEWS_TEST_OTLP_ENDPOINT", "http://localhost:4318"
         ),
@@ -96,7 +97,13 @@ def test_telemetry_backend_has_metrics_linked_traces_and_source_logs(
         fetch_parent = connection.execute(
             "SELECT args->>'traceparent' FROM procrastinate_jobs WHERE queue_name = 'fetch' AND args->>'url' LIKE '%/good'"
         ).fetchone()
-    assert index_parent is not None and fetch_parent is not None
+        failed_row = connection.execute(
+            "SELECT id FROM procrastinate_jobs WHERE queue_name = 'fetch' AND status = 'failed'"
+        ).fetchone()
+    assert (
+        index_parent is not None and fetch_parent is not None and failed_row is not None
+    )
+    failed_id = failed_row[0]
     article_trace = str(index_parent[0]).split("-")[1]
     feed_trace = str(fetch_parent[0]).split("-")[1]
     assert article_trace != feed_trace
@@ -172,6 +179,63 @@ def test_telemetry_backend_has_metrics_linked_traces_and_source_logs(
                                 values.append(float(series[0]["value"][1]))
                         if len(values) == len(queries):
                             assert values == [1, 1, 1, 1, 1]
+                            attempts = await api.get(
+                                "/api/datasources/proxy/uid/news-traces/api/search",
+                                params={
+                                    "q": f'{{ span.job_id = {failed_id} && span.source = "https://{key}.test/bad" }}'
+                                },
+                            )
+                            attempts.raise_for_status()
+                            found = attempts.json()["traces"]
+                            if len(found) < 2:
+                                await asyncio.sleep(0.5)
+                                continue
+                            assert len(found) == 2
+                            numbers = []
+                            attempt_trace_ids = set()
+                            for summary in found:
+                                attempt_trace_ids.add(summary["traceID"])
+                                response = await api.get(
+                                    f"/api/datasources/proxy/uid/news-traces/api/traces/{summary['traceID']}"
+                                )
+                                response.raise_for_status()
+                                root = next(
+                                    span
+                                    for batch in response.json()["batches"]
+                                    for scope in batch["scopeSpans"]
+                                    for span in scope["spans"]
+                                    if span["name"] == "job.fetch"
+                                )
+                                attributes = {
+                                    a["key"]: a["value"] for a in root["attributes"]
+                                }
+                                assert (
+                                    int(attributes["job_id"]["intValue"]) == failed_id
+                                )
+                                numbers.append(int(attributes["attempt"]["intValue"]))
+                                assert (
+                                    base64.b64decode(root["links"][0]["traceId"]).hex()
+                                    == feed_trace
+                                )
+                            assert sorted(numbers) == [1, 2]
+                            failures = [
+                                json.loads(line)
+                                for stream in logs.json()["data"]["result"]
+                                for _, line in stream["values"]
+                                if json.loads(line).get("job_id") == failed_id
+                                and json.loads(line).get("source")
+                                == f"https://{key}.test/bad"
+                            ]
+                            if len(failures) < 2:
+                                await asyncio.sleep(0.5)
+                                continue
+                            assert sorted(
+                                (record["attempt"], record["outcome"])
+                                for record in failures
+                            ) == [(1, "retry"), (2, "dead_letter")]
+                            assert {
+                                record["trace_id"] for record in failures
+                            } == attempt_trace_ids
                             break
                     await asyncio.sleep(0.5)
 
@@ -209,6 +273,7 @@ def test_unavailable_exporter_does_not_stop_ingestion(
         database_url=database,
         feed_urls=("https://example.test/feed",),
         otlp_endpoint="http://127.0.0.1:1",
+        telemetry_export_seconds=1,
         fetch=replace(defaults.fetch, min_delay_seconds=0.001),
     )
 

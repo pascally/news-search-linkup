@@ -210,6 +210,7 @@ Open [News ingestion](http://localhost:3000/d/news-ingestion) in Grafana. The pr
 | Setting | Default | Effect |
 |---|---|---|
 | `NEWS_OTLP_ENDPOINT` | Empty on the host | OTLP/HTTP destination; empty disables export. Compose uses `http://grafana:4318` |
+| `NEWS_TELEMETRY_EXPORT_SECONDS` | `15` | Interval for span and log batches and metric exports. Tests use `1`. Values must be finite, at least `0.001` seconds and within the platform's thread-wait limit |
 | `NEWS_POSTGRES_MEMORY` | `1536m` | Postgres container memory cap |
 | `NEWS_WORKER_MEMORY` | `512m` | Worker and migration memory cap |
 | `NEWS_WORKER_CPUS` | `0.5` | Worker and migration CPU quota; keep it at or below half the Docker cores |
@@ -222,7 +223,11 @@ Images and SDK packages are pinned. The LGTM image includes the collector, metri
 
 The worker starts when migrations finish. It does not depend on the telemetry backend being healthy. SDK batch exporters run away from ingestion, with a one-second network timeout and bounded queues. Failed exports log diagnostics and do not roll back articles. Telemetry can be lost when an exporter is unavailable or the worker is killed; Postgres jobs and articles remain the durable record.
 
-Every poll and fetch consumer starts a new trace linked to its queued `traceparent`. Fetch jobs carry the discovery span's context. Index jobs carry the storage span's context. The stages are `fetch_feed`, `parse_feed`, `discover`, `fetch`, `extract` and `store`. Logs are JSON with source, trace ID and span ID. Each polling attempt emits a summary or a source failure. Framework logs outside a trace have zero trace IDs.
+Every poll and fetch consumer starts a new trace linked to its queued `traceparent`. Fetch jobs carry the discovery span's context. Index jobs carry the storage span's context. The stages are `fetch_feed`, `parse_feed`, `discover`, `fetch`, `extract` and `store`. Each `job.*` span also carries `job_id` and `attempt`. The attempt is Procrastinate's current counter plus one, so the first automatic attempt is `1`. Manual requeues retain and advance that counter, so it is not an exact execution count after manual retries. The trace ID distinguishes each execution.
+
+Logs are JSON. They include trace and span IDs only when a valid span is active. Job failures also include source, job ID, attempt and outcome. Maintenance jobs have no source URL. Each polling attempt emits a summary or a source failure. The worker's retry policy supplies the same retry decision to queue scheduling, telemetry and the next-poll check.
+
+Known limitation: tracing is kept at 100%, with no application sampling policy. This is the accepted choice for the POC. Step 6 must measure telemetry CPU, memory, export volume and disk growth under the scale replay. Step 7 revisits sampling using those results. Sampling separate job traces independently can remove a producer trace that another retained trace links to. Trace sampling also leaves log and metric volume unchanged.
 
 The counters are `news_articles_total` with `outcome=stored|duplicate|failed`, `news_retries_total` and `news_dead_letters_total`. They describe outcomes observed by the worker. They are best-effort telemetry, not a transactional audit of queue state. Retained failed jobs and their native events remain the source of truth.
 
@@ -231,9 +236,12 @@ Useful queries in Grafana Explore:
 - Metrics: `sum by (outcome) (news_articles_total)`, `sum by (task) (news_retries_total)`, `sum by (task) (news_dead_letters_total)`.
 - Logs: `{service_name="news-worker"} | json | outcome="dead_letter"`. Add `| source="https://example.test/article"` to inspect one source.
 - Traces: `{ resource.service.name = "news-worker" }`. Open a slow trace to compare its stage durations. Follow its link to the discovery trace.
+- Job attempts: `{ span.task = "job.fetch" && span.job_id = 123 }`. Replace `123` with the job ID. Failure logs can be found with `{service_name="news-worker"} | json | job_id="123"`.
+
+In the pinned LGTM 0.42.0 bundle, Grafana 13.3.2 calls span links **References**. Expand `job.fetch`, open **References**, and choose **View Linked Span**. This opens the polling trace beside the article trace. The article-to-discovery click path was verified with the saved-response replay.
 
 ### Offline stack verification
 
-Use default ports and `NEWS_FEED_URLS=http://fixtures:8000/feed docker compose --profile fixtures up -d --wait --build`. The extra fixture service serves saved feed and page responses on the Docker network. It makes no publisher requests. Then run `make check-integration` and `make check-stack`.
+Use default ports and `NEWS_FEED_URLS=http://fixtures:8000/feed NEWS_TELEMETRY_EXPORT_SECONDS=1 docker compose --profile fixtures up -d --wait --build`. The extra fixture service serves saved feed and page responses on the Docker network. It makes no publisher requests. Then run `make check-integration` and `make check-stack`.
 
 `make check-stack` runs three normal, three SIGKILL and three SIGTERM replays with telemetry enabled. It samples `anon` from each container's `memory.stat`, including the replay worker's children and health checks. It checks the CPU quota, memory caps, expected article URLs and hashes, indexing jobs, and article, pending-job and trace persistence after restarting Postgres and LGTM. Its JSON report defaults to the system temporary directory. These small-corpus checks do not establish throughput, freshness or final scale targets.

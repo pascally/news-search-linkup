@@ -15,6 +15,7 @@ def run_doctor(
             env.pop(name)
     env.pop("NEWS_LOG_LEVEL", None)
     env.pop("NEWS_OTLP_ENDPOINT", None)
+    env.pop("NEWS_TELEMETRY_EXPORT_SECONDS", None)
     env["NEWS_DATABASE_URL"] = "postgresql://news:news@127.0.0.1:1/news"
     env.pop("NEWS_SEARCH_DATABASE_URL", None)
     if level is not None:
@@ -62,6 +63,7 @@ def test_doctor_reports_loaded_configuration(level: str | None, expected: str) -
             "NEWS_RETRY_MAX_SECONDS": 300,
             "NEWS_STALLED_SECONDS": 60,
             "NEWS_OTLP_ENDPOINT": "",
+            "NEWS_TELEMETRY_EXPORT_SECONDS": 15,
             "NEWS_FETCH_USER_AGENT": "news-search/0.1 (+https://github.com/pascally)",
             "NEWS_FETCH_PER_SITE": 2,
             "NEWS_FETCH_TOTAL": 8,
