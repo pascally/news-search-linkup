@@ -26,7 +26,6 @@ from news_search.config import load_config
 from news_search.storage.migrate import migrate, options
 from news_search.wiring.admin import open_admin
 from news_search.wiring.doctor import setup_logging
-from news_search.wiring.worker import open_worker
 
 SCRIPT = Path(__file__).resolve()
 FIXTURES = SCRIPT.parents[1] / "tests/fixtures"
@@ -56,6 +55,8 @@ def query(
 async def worker(
     database: str, mode: str, checkpoint: Path, manifest: Manifest, stage: str
 ) -> None:
+    from news_search.wiring.worker import open_worker
+
     original_client = httpx.AsyncClient
     paused = False
 

@@ -1,11 +1,12 @@
 from collections.abc import Sequence
 from math import isfinite
-from typing import cast
+from typing import TYPE_CHECKING, cast
 
-from pgvector import Vector
-from pgvector.psycopg import register_vector_async
 from psycopg import AsyncConnection
 from psycopg_pool import AsyncConnectionPool
+
+if TYPE_CHECKING:
+    from pgvector import Vector
 
 
 class PostgresIndex:
@@ -21,6 +22,8 @@ class PostgresIndex:
         self.dimension = dimension
 
     def _vector(self, values: Sequence[float]) -> Vector:
+        from pgvector import Vector
+
         if (
             len(values) != self.dimension
             or not all(isfinite(value) for value in values)
@@ -52,6 +55,8 @@ class PostgresIndex:
     async def write(
         self, article_id: int, expected_hash: str, vector: Sequence[float]
     ) -> bool:
+        from pgvector.psycopg import register_vector_async
+
         value = self._vector(vector)
         async with self.pool.connection() as connection:
             await register_vector_async(connection)
@@ -74,6 +79,8 @@ class PostgresIndex:
         return tuple(cast(int, row[0]) for row in rows)
 
     async def nearest(self, vector: Sequence[float], *, limit: int) -> tuple[int, ...]:
+        from pgvector.psycopg import register_vector_async
+
         if limit < 1:
             raise ValueError("Search limit must be positive")
         value = self._vector(vector)

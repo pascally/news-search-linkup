@@ -35,7 +35,7 @@ def test_telemetry_backend_has_metrics_linked_traces_and_source_logs(
             return (super().generate_trace_id() >> 8) | 1
 
     monkeypatch.setattr(
-        "news_search.telemetry.TracerProvider",
+        "opentelemetry.sdk.trace.TracerProvider",
         partial(TracerProvider, id_generator=LeadingZeroIds()),
     )
 

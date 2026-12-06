@@ -3,7 +3,6 @@ from contextlib import asynccontextmanager
 from typing import cast
 
 from procrastinate import App, PsycopgConnector
-from procrastinate.cli import shell_
 
 from news_search.config import Config
 from news_search.storage.migrate import options, require_schema
@@ -26,6 +25,8 @@ async def open_admin(config: Config) -> AsyncIterator[App]:
 
 
 async def run_shell(config: Config, arguments: list[str]) -> None:
+    from procrastinate.cli import shell_
+
     native_shell = cast(
         Callable[[App, list[str]], Coroutine[object, object, None]], shell_
     )

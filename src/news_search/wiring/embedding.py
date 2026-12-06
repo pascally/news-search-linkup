@@ -2,7 +2,6 @@ from hashlib import file_digest
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
-import httpx
 from psycopg import AsyncConnection
 from psycopg_pool import AsyncConnectionPool
 
@@ -38,6 +37,8 @@ def check_assets(path: Path) -> None:
 
 
 def prepare_assets(path: Path) -> None:
+    import httpx
+
     path.mkdir(parents=True, exist_ok=True)
     with httpx.Client(timeout=60, follow_redirects=True) as client:
         for name, expected in FILES.items():
