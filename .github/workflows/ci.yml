@@ -28,6 +28,7 @@ jobs:
     env:
       NEWS_FEED_URLS: http://fixtures:8000/feed
       NEWS_TELEMETRY_EXPORT_SECONDS: "1"
+      NEWS_WORKER_CPUS: "1"
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
