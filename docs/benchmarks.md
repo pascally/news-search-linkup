@@ -47,3 +47,5 @@ Memory is the cgroup `memory.stat` field `anon`, not `docker stats` or file cach
 Limits: this checks correctness and the local resource budgets on a small corpus. The host was shared and the integration suite ran during part of the measurement. Times include process startup, telemetry flushing and Docker control operations. No throughput bottleneck or SDK overhead was isolated. The final throughput, latency, freshness and scale targets remain unmeasured.
 
 After the verifier review fixes, one additional repetition of all three modes passed with the final checks. It also compared pending indexing-job payloads across the Postgres restart and fetched an existing trace after LGTM restarted. The nine-run table above remains the measurement set.
+
+The first Linux CI run passed all 45 integration tests, then hit the replay's 20-second deadline during cold startup. Its parent opened a database connection on each 0.02-second poll while sharing the worker's half-core quota. The parent now polls every 0.2 seconds to leave more CPU time for the child. The deadline and correctness checks stay unchanged. The table above predates this polling change.

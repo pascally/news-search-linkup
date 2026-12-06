@@ -123,7 +123,8 @@ async def wait_for(
                 return
             if child.returncode is not None:
                 raise RuntimeError(f"Replay worker exited with code {child.returncode}")
-            await asyncio.sleep(0.02)
+            # Parent and child share the worker CPU cap; avoid spending it on polling.
+            await asyncio.sleep(0.2)
 
 
 async def replay(
