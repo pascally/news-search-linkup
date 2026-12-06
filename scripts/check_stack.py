@@ -3,6 +3,7 @@
 import argparse
 import asyncio
 import json
+import os
 from pathlib import Path
 from tempfile import gettempdir
 from uuid import uuid4
@@ -11,7 +12,7 @@ import httpx
 import psycopg
 
 
-async def docker(*arguments: str) -> str:
+async def docker(*arguments: str, timeout_seconds: float = 90) -> str:
     process = await asyncio.create_subprocess_exec(
         "docker",
         *arguments,
@@ -19,7 +20,7 @@ async def docker(*arguments: str) -> str:
         stderr=asyncio.subprocess.PIPE,
     )
     try:
-        async with asyncio.timeout(90):
+        async with asyncio.timeout(timeout_seconds):
             stdout, stderr = await process.communicate()
     except BaseException:
         process.kill()
@@ -32,7 +33,9 @@ async def docker(*arguments: str) -> str:
 
 def snapshot() -> list[tuple[object, ...]]:
     with psycopg.connect(
-        "postgresql://news:news@localhost:55432/news",
+        os.environ.get(
+            "NEWS_TEST_DATABASE_URL", "postgresql://news:news@localhost:55432/news"
+        ),
         connect_timeout=3,
         options="-c statement_timeout=3000",
     ) as connection:
@@ -43,12 +46,14 @@ def snapshot() -> list[tuple[object, ...]]:
 
 def index_snapshot() -> list[tuple[object, ...]]:
     with psycopg.connect(
-        "postgresql://news:news@localhost:55432/news",
+        os.environ.get(
+            "NEWS_TEST_DATABASE_URL", "postgresql://news:news@localhost:55432/news"
+        ),
         connect_timeout=3,
         options="-c statement_timeout=3000",
     ) as connection:
         return connection.execute(
-            "SELECT a.canonical_url, j.args->>'content_hash', j.args->>'traceparent' FROM procrastinate_jobs j JOIN articles a ON a.id = (j.args->>'article_id')::bigint WHERE j.queue_name = 'index' AND j.status = 'todo' ORDER BY a.canonical_url"
+            "SELECT a.canonical_url, j.args->>'content_hash', j.args->>'traceparent' FROM procrastinate_jobs j JOIN articles a ON a.id = (j.args->>'article_id')::bigint WHERE j.queue_name = 'index' AND j.status = 'succeeded' ORDER BY a.canonical_url"
         ).fetchall()
 
 
@@ -93,7 +98,10 @@ async def main() -> None:
         )
     async with asyncio.timeout(60):
         while True:
-            if len(await asyncio.to_thread(snapshot)) == 16:
+            if (
+                len(await asyncio.to_thread(snapshot)) == 16
+                and len(await asyncio.to_thread(index_snapshot)) == 16
+            ):
                 break
             await asyncio.sleep(0.5)
     before = await asyncio.to_thread(snapshot)
@@ -113,7 +121,7 @@ async def main() -> None:
         )
     pending = await asyncio.to_thread(index_snapshot)
     if [(row[0], row[1]) for row in pending] != expected:
-        raise RuntimeError("Pending indexing jobs do not match the saved corpus")
+        raise RuntimeError("Completed indexing jobs do not match the saved corpus")
     doctor = json.loads(
         await docker("compose", "exec", "-T", "worker", "news", "doctor")
     )
@@ -207,7 +215,7 @@ async def main() -> None:
         if await asyncio.to_thread(snapshot) != before:
             raise RuntimeError("Restart changed stored articles")
         if await asyncio.to_thread(index_snapshot) != pending:
-            raise RuntimeError("Restart changed pending indexing jobs")
+            raise RuntimeError("Restart changed completed indexing jobs")
         async with httpx.AsyncClient(timeout=3) as client:
             response = await client.get(
                 "http://localhost:3000/api/dashboards/uid/news-ingestion"

@@ -5,7 +5,7 @@ from procrastinate import App
 from psycopg import AsyncConnection
 from psycopg_pool import AsyncConnectionPool
 
-from news_search.model import Article, FeedItem, FetchedFeed
+from news_search.model import Article, FeedItem, FetchedFeed, IndexArticle
 from news_search.storage.queue import Queue
 
 
@@ -15,6 +15,45 @@ class Store:
     ) -> None:
         self.pool = pool
         self.queue = Queue(app)
+
+    async def for_index(self, article_id: int) -> IndexArticle | None:
+        async with self.pool.connection() as connection:
+            row = cast(
+                tuple[int, str | None, str, str, str, datetime, bool] | None,
+                await (
+                    await connection.execute(
+                        "SELECT id, title, text, content_hash, canonical_url, first_seen_at, embedding IS NOT NULL FROM articles WHERE id = %s",
+                        (article_id,),
+                    )
+                ).fetchone(),
+            )
+        return None if row is None else IndexArticle(*row)
+
+    async def rebuild(self, traceparent: str | None) -> int:
+        async with self.pool.connection() as connection:
+            await connection.execute(
+                "UPDATE articles SET embedding = NULL, embedding_model = NULL, embedding_dimension = NULL"
+            )
+        last, total = 0, 0
+        while True:
+            async with self.pool.connection() as connection:
+                rows = cast(
+                    list[tuple[int, str]],
+                    await (
+                        await connection.execute(
+                            "SELECT id, content_hash FROM articles WHERE id > %s ORDER BY id LIMIT 256",
+                            (last,),
+                        )
+                    ).fetchall(),
+                )
+                if len(rows) == 0:
+                    return total
+                for article_id, expected_hash in rows:
+                    await self.queue.index(
+                        connection, article_id, expected_hash, traceparent
+                    )
+                last = rows[-1][0]
+                total += len(rows)
 
     async def validators(self, feed_url: str) -> tuple[str | None, str | None]:
         async with self.pool.connection() as connection:
@@ -126,6 +165,7 @@ class Store:
                 ON CONFLICT (canonical_url) DO UPDATE SET
                     title = EXCLUDED.title, text = EXCLUDED.text,
                     content_hash = EXCLUDED.content_hash, feed_url = EXCLUDED.feed_url,
+                    embedding = NULL, embedding_model = NULL, embedding_dimension = NULL,
                     first_seen_at = LEAST(articles.first_seen_at, EXCLUDED.first_seen_at)
                 WHERE articles.content_hash IS DISTINCT FROM EXCLUDED.content_hash
                 RETURNING id

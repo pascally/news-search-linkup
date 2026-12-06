@@ -52,6 +52,9 @@ def test_doctor_reports_loaded_configuration(level: str | None, expected: str) -
         "config": {
             "NEWS_LOG_LEVEL": expected,
             "NEWS_EXTRACT_CONCURRENCY": 2,
+            "NEWS_MODEL_DIR": "models/minilm",
+            "NEWS_EMBED_CONCURRENCY": 1,
+            "NEWS_EMBED_THREADS": 1,
             "NEWS_DATABASE_URL": "postgresql://127.0.0.1:1/news",
             "NEWS_SEARCH_DATABASE_URL": "postgresql://127.0.0.1:1/news",
             "NEWS_FEED_URLS": "",

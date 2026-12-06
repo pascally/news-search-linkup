@@ -1,4 +1,5 @@
 import hashlib
+import json
 from dataclasses import FrozenInstanceError
 
 import pytest
@@ -26,7 +27,12 @@ def test_real_nasa_page_has_expected_text_and_metadata() -> None:
     assert article.text == NASA_TEXT
     assert article.title == "Liftoff of NASA\u2019s Europa Clipper!"
     assert article.canonical_url == NASA_URL
-    assert article.content_hash == hashlib.sha256(NASA_TEXT.encode()).hexdigest()
+    expected = json.dumps(
+        ["Liftoff of NASA\u2019s Europa Clipper!", NASA_TEXT],
+        ensure_ascii=False,
+        separators=(",", ":"),
+    )
+    assert article.content_hash == hashlib.sha256(expected.encode()).hexdigest()
     assert extract(page) == article
 
 
@@ -88,11 +94,14 @@ def test_missing_article_text_fails(body: bytes) -> None:
 
 
 def test_hash_normalizes_line_endings_and_surrounding_whitespace_only() -> None:
-    expected = hashlib.sha256(b"one\ntwo\nthree").hexdigest()
-    assert content_hash(" \rone\r\ntwo\rthree\n ") == expected
-    assert content_hash("one\ntwo\nthree") == expected
-    assert content_hash("one\ntwo\nchanged") != expected
-    assert content_hash("one  two") != content_hash("one two")
+    expected = hashlib.sha256(b'["Title","one\\ntwo\\nthree"]').hexdigest()
+    assert content_hash("Title", " \rone\r\ntwo\rthree\n ") == expected
+    assert content_hash("Title", "one\ntwo\nthree") == expected
+    assert content_hash("Title", "one\ntwo\nchanged") != expected
+    assert content_hash("New title", "one\ntwo\nthree") != expected
+    assert content_hash("Title", "one  two") != content_hash("Title", "one two")
+    assert content_hash(None, "body") == content_hash("", "body")
+    assert content_hash("a\nb", "c") != content_hash("a", "b\nc")
 
 
 def test_extraction_uses_library_metadata_and_text_hash(
@@ -114,6 +123,8 @@ def test_extraction_uses_library_metadata_and_text_hash(
     assert first.canonical_url == "https://news.example/canonical?q=1"
     document.text = "first\nsecond"
     assert extract(page).content_hash == first.content_hash
+    document.title = "Changed title"
+    assert extract(page).content_hash != first.content_hash
     document.text = "changed"
     assert extract(page).content_hash != first.content_hash
     document.title = None

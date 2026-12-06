@@ -71,6 +71,9 @@ class Telemetry:
         self.articles = meter.create_counter("news_articles")
         self.retries = meter.create_counter("news_retries")
         self.dead_letters = meter.create_counter("news_dead_letters")
+        self.freshness = meter.create_histogram(
+            "news_feed_to_searchable_seconds", unit="s"
+        )
 
     @contextmanager
     def consume(
@@ -118,6 +121,10 @@ class Telemetry:
     def article_outcome(self, outcome: str) -> None:
         self.articles.add(1, {"outcome": outcome})
 
+    def indexed(self, first_seen: datetime, now: datetime) -> None:
+        self.article_outcome("indexed")
+        self.freshness.record(max(0, (now - first_seen).total_seconds()))
+
     def failure(
         self,
         task: str,
@@ -132,7 +139,7 @@ class Telemetry:
             self.retries.add(1, {"task": task})
         else:
             self.dead_letters.add(1, {"task": task})
-            if task == "fetch":
+            if task in {"fetch", "index"}:
                 self.article_outcome("failed")
         description = task if source is None else f"{task} {source}"
         logging.getLogger("news_search.ingest").log(

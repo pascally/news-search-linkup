@@ -36,7 +36,7 @@ flowchart LR
         Fetch[Fetch]
         Extract[Extract and canonicalize]
         Dedup[Deduplicate]
-        EmbedArticle[Embed in batches]
+        EmbedArticle[Embed one article]
         Fetch --> Extract --> Dedup
     end
 
@@ -76,7 +76,6 @@ sequenceDiagram
     participant DB as Postgres articles
     participant IQ as Index queue
     participant I as Index consumer
-    participant IX as Postgres index
 
     Poll->>Pub: GET feed (every 5 min, conditional request)
     Pub-->>Poll: feed bytes
@@ -91,10 +90,13 @@ sequenceDiagram
     else failure
         W->>Q: retry with backoff, then dead letter with the error
     end
-    I->>IQ: claim a batch of index jobs
-    I->>I: embed the batch locally
-    I->>IX: write lexical and vector entries and mark the jobs done, in one transaction
+    Note over DB: Generated word index changes with the article
+    I->>IQ: claim one index job
+    I->>I: embed title followed by body locally
+    I->>DB: conditional vector update for article ID and expected hash
+    DB-->>I: commit
     I->>I: record feed-to-searchable delay
+    I->>IQ: acknowledge after commit
 ```
 
 ## One search request (planned)
@@ -437,7 +439,7 @@ sequenceDiagram
         end
     end
     P->>P: Acknowledge fetch job after commit or completed delivery
-    Note over IQ: Pending until step 4, no consumer yet
+    Note over IQ: Step 4 consumes each job through a plain Procrastinate task
 ```
 
 Procrastinate opens one Psycopg connection pool for the worker lifetime. `Store` borrows from that same pool for each transaction. It returns connections after commit or rollback. The queue insertion still uses the connection borrowed by storage, so the article and its indexing job commit together.
@@ -540,3 +542,60 @@ sequenceDiagram
 The completion check can end a repeated delivery before another HTTP request. Storage retains its transactional guard. Each job attempt has a new trace linked to its producer span. Later polls and retries have their own traces. Continuing a producer's trace would also work and would not require keeping its span open. The indexing consumer will follow the same link rule in step 4. No stored outcome is reported as indexed. `telemetry.py` owns providers, exporters, JSON logging and propagation. Pipeline code names the stages. Wiring passes the telemetry object and supplies the native worker middleware; stages and storage make no OpenTelemetry calls.
 
 Consumer spans carry the native job ID and its attempt counter plus one. Failure logs carry those fields too. One `job_source` helper reads an article URL or feed URL; maintenance jobs have no source URL. `RetryPolicy.will_retry` supplies the decision used by the queue, telemetry and next-poll scheduling. Span and log batches and metric exports share a configurable 15-second interval. Backend tests use one second. The POC keeps 100% tracing until step 6 measures its cost.
+
+
+## Word and meaning indexes, built in step 4
+
+Postgres computes a word index from each article's full title and body. A separate native job embeds the title followed by the body, truncated to 256 tokens, as 384 numbers. Green marks the new columns and flow.
+
+```mermaid
+erDiagram
+    articles {
+        bigint id PK
+        text canonical_url UK
+        text title
+        text text
+        text content_hash
+        timestamptz first_seen_at
+        tsvector word_index "NEW: generated; GIN index"
+        vector embedding "NEW: nullable, 384; cosine HNSW"
+        text embedding_model "NEW"
+        integer embedding_dimension "NEW"
+    }
+    procrastinate_jobs {
+        bigint id PK
+        json args "article_id, expected hash, traceparent"
+        text status
+    }
+    articles ||--o{ procrastinate_jobs : "article and index job commit together"
+    style articles fill:#E1F5EE,stroke:#0F6E56
+```
+
+```mermaid
+sequenceDiagram
+    participant Q as Native Procrastinate worker
+    box rgb(225,245,238) New in step 4
+        participant I as Indexing pipeline
+        participant E as Shared local embedder
+    end
+    participant DB as Postgres articles
+    Q->>I: Run one index job with article ID and expected hash
+    I->>DB: Read current article, return connection
+    alt missing, stale or already embedded
+        I-->>Q: Return without inference
+    else needs embedding
+        I->>E: Embed title and body in a bounded thread
+        Note over E: One model; cancellation retains the thread permit
+        E-->>I: One 384-number embedding
+        I->>DB: UPDATE where ID and hash match and embedding is absent
+        DB-->>I: Commit, or no changed row
+        I->>I: Report indexed outcome and freshness after a successful commit
+        I-->>Q: Return
+    end
+    Q->>Q: Acknowledge through the normal native path
+    Note over Q,DB: A crash after commit can repeat the job safely
+```
+
+`Embedder` accepts a sequence of texts and returns vectors in the same order. Each task passes one text today. `Index` writes a vector conditionally and returns word and vector candidates as separate ranked lists of article IDs. The implementations stay behind their contracts. The worker shares its existing connection pool and native retry/recovery policy; it adds no queue-claim loop or custom completion function.
+
+New saves hash a framed title/body pair. A changed hash clears the old embedding while saving the article and index job together. The schema upgrade leaves existing hashes and queued payloads unchanged. Their next save uses the new hash once. Model name and dimension live with each embedding; startup rejects incompatible data. With the worker stopped, rebuilding clears only embeddings and metadata and queues each stored article again. Word search and first-seen times remain available.

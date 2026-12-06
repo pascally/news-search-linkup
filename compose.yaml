@@ -1,6 +1,6 @@
 services:
   postgres:
-    image: postgres:18.3-alpine@sha256:54451ecb8ab38c24c3ec123f2fd501303a3a1856a5c66e98cecf2460d5e1e9d7
+    image: pgvector/pgvector:0.8.7-pg18-bookworm@sha256:38681dc6eaf55308e2a4c6de392d131652dcfac70e1263e35cd9b5ea3fe39782
     environment:
       POSTGRES_USER: news
       POSTGRES_PASSWORD: news
@@ -40,6 +40,8 @@ services:
       NEWS_POLL_SECONDS: ${NEWS_POLL_SECONDS:-300}
       NEWS_WORKER_CONCURRENCY: ${NEWS_WORKER_CONCURRENCY:-8}
       NEWS_EXTRACT_CONCURRENCY: ${NEWS_EXTRACT_CONCURRENCY:-2}
+      NEWS_EMBED_CONCURRENCY: ${NEWS_EMBED_CONCURRENCY:-1}
+      NEWS_EMBED_THREADS: ${NEWS_EMBED_THREADS:-1}
       NEWS_FETCH_USER_AGENT: ${NEWS_FETCH_USER_AGENT:-news-search/0.1 (+https://github.com/pascally)}
       NEWS_FETCH_TOTAL: ${NEWS_FETCH_TOTAL:-8}
       NEWS_FETCH_PER_SITE: ${NEWS_FETCH_PER_SITE:-2}

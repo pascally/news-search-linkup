@@ -17,6 +17,11 @@ def main() -> int:
     )
     commands.add_parser("migrate", help="Apply application and queue migrations")
     commands.add_parser("worker", help="Poll feeds and ingest articles")
+    indexing = commands.add_parser("index", help="Maintain the article index")
+    indexing.add_subparsers(required=True, dest="index_command").add_parser(
+        "rebuild",
+        help="Clear embeddings and queue every article; stop the worker first",
+    )
     args = parser.parse_args()
 
     try:
@@ -31,6 +36,11 @@ def main() -> int:
             from news_search.wiring.worker import run_worker
 
             asyncio.run(run_worker(config))
+            return 0
+        if args.command == "index":
+            from news_search.wiring.rebuild import rebuild
+
+            asyncio.run(rebuild(config))
             return 0
     except (ValueError, RuntimeError) as error:
         sys.stdout.write(json.dumps({"error": str(error)}) + "\n")

@@ -9,7 +9,7 @@ Each stage sits behind a module or a contract, so a component can be replaced wi
 | Extraction | `trafilatura` 2.4.0 | Per-site parsers | Extracts text and metadata without a parser for each site's HTML; saved pages check its output. | A key site extracts badly |
 | Queue and storage | Postgres, Procrastinate and Psycopg | Hand-written `SKIP LOCKED` queue | Approved for step 3. Reuses scheduling, job claims, retries and failed-job operations in the same data service. | Library transactions or failure handling cannot meet the crash checks |
 | Index | Postgres full-text + pgvector | OpenSearch | No extra service; hybrid search in one database | Several million articles, or a need for BM25, analyzers or sharding |
-| Embeddings | `all-MiniLM-L6-v2` through ONNX Runtime, local | `bge-small-en-v1.5` | Same size (384 dimensions), smaller model (6 layers against 12), so faster; to be measured at roadmap step 4 | The known-item check fails, or multilingual search (requires re-embedding) |
+| Embeddings | Approved: `all-MiniLM-L6-v2` through FastEmbed and local ONNX Runtime | Hand-written ONNX loading; `bge-small-en-v1.5` as another model | A packaged loader avoids owning tokenization and pooling. Throughput and memory remain to be measured in step 4. | The known-item check fails, or multilingual search requires re-embedding |
 | Ranking | Rank fusion only | A small cross-encoder reranking the top results | No second model run on each search, no training data; relevance is not a target | Relevance becomes a goal: add a reranker in `rank/`, then learning to rank once click data exists |
 | API | FastAPI | — | Stateless: scales by adding instances | Search load passes what one machine holds: a few hundred searches a second |
 | Observability | OpenTelemetry + local Grafana (all-in-one image) | Grafana Cloud | Runs locally, no account | The project is deployed |
@@ -23,7 +23,7 @@ Postgres full-text ranking is not BM25. If ranking quality becomes a goal, the i
 | Seam, built now | Lets you later | Cost now |
 |---|---|---|
 | Indexing is its own step, fed by its own queue | Add index workers, rebuild the index, or run a second engine beside Postgres while migrating | One more job type |
-| The embedder takes a batch of texts | Move embedding to batched or GPU serving | None: batching is also faster on CPU |
+| The embedder takes a batch of texts | Move embedding to batched or GPU serving | Each task passes one article today; batching needs no contract change |
 | Search reads through its own database URL | Point search at a read replica | One setting |
 
 Everything else in the "Switch when" column is written down, not built.
@@ -87,3 +87,21 @@ For PR 3, keep the already planned OpenTelemetry and local Grafana choice. The [
 Use the OpenTelemetry Python SDK and its OTLP/HTTP exporter, both pinned at 1.46.1. The rejected alternative is hand-written exporters, trace propagation and buffering, roughly 200–350 additional lines. The SDK supplies bounded batches, network deadlines and background export. A small stdlib logging handler forwards the project's JSON records to its logs API. Providers belong to a worker lifetime, so tests and restarts do not replace global SDK providers. Reconsider the exporter if measured loss or export overhead prevents meeting the targets.
 
 Keep the approved `grafana/otel-lgtm` development bundle, pinned at 0.42.0 and an image digest. Separate collector, metrics, tracing, logging and Grafana containers would add service configuration and resource management without helping this local POC. A single volume preserves telemetry; provisioned data sources and a dashboard make the first run usable. Locality, health checks and memory measurements are checked by `scripts/check_stack.py`. A production monitoring deployment remains outside this take-home.
+
+## Components for step 4
+
+FastEmbed, pgvector and [spec 004](specs/004-embeddings-index.md) are approved. Choose the fewest moving parts that meet the targets, in one PR. Estimates below count production Python, excluding tests, model files, SQL, scripts and docs. The spec estimates all hand-written files at 800 to 1,100 lines outside tests.
+
+| Job | Choice | Alternative | Code to own and tradeoff |
+|---|---|---|---|
+| Local embeddings | FastEmbed with ONNX Runtime and the planned MiniLM model | Direct ONNX Runtime with tokenization, pooling, normalization and model loading written here | Wrapper and asset checks: 100 to 180 lines, against 250 to 400. FastEmbed owns model-specific encoding. Reconsider if packaging or measured resource use cannot meet our budgets. |
+| Word and vector retrieval | Generated `tsvector` and GIN index on `articles`, plus pgvector and its Psycopg adapter | Python-maintained search rows, or OpenSearch | Adapter and retrieval: 140 to 220 lines, plus SQL. Postgres maintains word search with no Python job; OpenSearch adds a service. Reconsider at the index switch points above. |
+| Vector processing | One native Procrastinate task per existing index job; commit the vector before native acknowledgement | A batch loop and custom SQL completion adapter | Task and wiring: 60 to 100 lines, against the previous 180 to 300 for custom orchestration. Reuse retries and recovery. A crash can repeat the task; current-vector and hash checks make that safe. Consider batching only after the single-article benchmark misses 30 articles a second under the existing CPU cap. |
+
+Postgres documents [stored generated word-search columns and GIN indexes](https://www.postgresql.org/docs/18/textsearch-tables.html). Use explicit English normalization of the title and text, with an empty string for a null title. Inserts and updates keep the search column current even outside Python. In step 4, embed the title followed by the body and hash both together for new saves. Existing hashes stay unchanged until a later save re-embeds once. Clear an old vector in the article update transaction when either input changes.
+
+[FastEmbed's model table](https://qdrant.github.io/fastembed/examples/Supported_Models/) lists MiniLM with 384 dimensions and a 256-token input limit. Its [package](https://pypi.org/project/fastembed/) supports Python 3.14; verify compatible wheels and pin the actual model files during implementation. It is a library and requires no Qdrant service. Model size is not a measurement of worker memory.
+
+[pgvector](https://github.com/pgvector/pgvector) supplies cosine search and HNSW. Its [Python adapter](https://github.com/pgvector/pgvector-python#psycopg-3) integrates with the existing Psycopg pool. Keep Postgres major version 18 and verify that existing volumes survive adding the extension.
+
+Procrastinate acknowledges the task after its handler returns. Keep that normal path. A committed vector and its job acknowledgement use separate transactions, as article storage and fetch acknowledgement already do. This replaces the earlier proposal for atomic index writes and job completion. The generated word-search column needs no acknowledgement at all.

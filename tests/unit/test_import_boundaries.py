@@ -13,7 +13,16 @@ ALLOWED = {
     "collect": {"model", "collect.contract"},
     "process": {"model", "process.canonical_url", "process.dedup"},
     "storage": {"model", "storage"},
-    "pipelines": {"model", "storage", "collect.contract", "telemetry"},
+    "embed": {"model", "embed.contract"},
+    "index": {"model", "index.contract"},
+    "pipelines": {
+        "model",
+        "storage",
+        "collect.contract",
+        "embed.contract",
+        "index.contract",
+        "telemetry",
+    },
     "wiring": {
         "wiring",
         "collect",
@@ -23,6 +32,8 @@ ALLOWED = {
         "storage",
         "pipelines",
         "telemetry",
+        "embed",
+        "index",
     },
 }
 
@@ -85,4 +96,6 @@ def test_only_wiring_imports_source_implementations() -> None:
             assert name not in {
                 "news_search.collect.rss",
                 "news_search.collect.http_fetcher",
+                "news_search.embed.local",
+                "news_search.index.postgres",
             }, f"{source} imports {name}"

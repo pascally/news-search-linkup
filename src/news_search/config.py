@@ -2,6 +2,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import timedelta
 from math import isfinite
+from pathlib import Path
 from threading import TIMEOUT_MAX
 from urllib.parse import urlsplit
 
@@ -28,6 +29,9 @@ class Config:
     stalled_seconds: float
     otlp_endpoint: str | None
     telemetry_export_seconds: float
+    model_dir: Path
+    embed_concurrency: int
+    embed_threads: int
 
 
 def describe_config(config: Config) -> dict[str, str | int | float]:
@@ -35,6 +39,9 @@ def describe_config(config: Config) -> dict[str, str | int | float]:
     return {
         "NEWS_LOG_LEVEL": config.log_level,
         "NEWS_EXTRACT_CONCURRENCY": config.extract_concurrency,
+        "NEWS_MODEL_DIR": str(config.model_dir),
+        "NEWS_EMBED_CONCURRENCY": config.embed_concurrency,
+        "NEWS_EMBED_THREADS": config.embed_threads,
         "NEWS_DATABASE_URL": _public_url(config.database_url),
         "NEWS_SEARCH_DATABASE_URL": _public_url(config.search_database_url),
         "NEWS_FEED_URLS": ",".join(config.feed_urls),
@@ -202,6 +209,9 @@ def load_config(env: Mapping[str, str]) -> Config:
         stalled_seconds=stalled_seconds,
         otlp_endpoint=endpoint,
         telemetry_export_seconds=export_seconds,
+        model_dir=Path(env.get("NEWS_MODEL_DIR", "models/minilm")),
+        embed_concurrency=_integer(env, "NEWS_EMBED_CONCURRENCY", 1),
+        embed_threads=_integer(env, "NEWS_EMBED_THREADS", 1),
         fetch=FetchLimits(
             per_site=_integer(env, "NEWS_FETCH_PER_SITE", defaults.per_site),
             total=_integer(env, "NEWS_FETCH_TOTAL", defaults.total),

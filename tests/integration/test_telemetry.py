@@ -85,6 +85,9 @@ def test_telemetry_backend_has_metrics_linked_traces_and_source_logs(
         assert (await services(config))["database"]["ok"] is True
         async with open_worker(config) as app:
             await consume_until(app, done)
+            await app.run_worker_async(
+                queues=["index"], wait=False, install_signal_handlers=False
+            )
             good = next(
                 job
                 for job in await app.job_manager.list_jobs_async(queue="fetch")
@@ -112,8 +115,14 @@ def test_telemetry_backend_has_metrics_linked_traces_and_source_logs(
         failed_row = connection.execute(
             "SELECT id FROM procrastinate_jobs WHERE queue_name = 'fetch' AND status = 'failed'"
         ).fetchone()
+        index_row = connection.execute(
+            "SELECT id FROM procrastinate_jobs WHERE queue_name='index'"
+        ).fetchone()
     assert (
-        index_parent is not None and fetch_parent is not None and failed_row is not None
+        index_parent is not None
+        and fetch_parent is not None
+        and failed_row is not None
+        and index_row is not None
     )
     failed_id = failed_row[0]
     article_trace = str(index_parent[0]).split("-")[1]
@@ -177,8 +186,11 @@ def test_telemetry_backend_has_metrics_linked_traces_and_source_logs(
                         ]
                         queries += [
                             f'sum(news_articles_total{{{selector},outcome="{outcome}"}})'
-                            for outcome in ("stored", "duplicate", "failed")
+                            for outcome in ("stored", "duplicate", "failed", "indexed")
                         ]
+                        queries.append(
+                            f"sum(news_feed_to_searchable_seconds_count{{{selector}}})"
+                        )
                         values = []
                         for query in queries:
                             result = await api.get(
@@ -190,7 +202,62 @@ def test_telemetry_backend_has_metrics_linked_traces_and_source_logs(
                             if series:
                                 values.append(float(series[0]["value"][1]))
                         if len(values) == len(queries):
-                            assert values == [1, 1, 1, 1, 1]
+                            assert values == [1, 1, 1, 1, 1, 1, 1]
+                            index_search = await api.get(
+                                "/api/datasources/proxy/uid/news-traces/api/search",
+                                params={
+                                    "q": "{ span.job_id = "
+                                    + str(index_row[0])
+                                    + " && resource.service.instance.id = "
+                                    + json.dumps(instance)
+                                    + " }"
+                                },
+                            )
+                            index_search.raise_for_status()
+                            indexed_traces = index_search.json()["traces"]
+                            if len(indexed_traces) == 0:
+                                await asyncio.sleep(0.5)
+                                continue
+                            assert len(indexed_traces) == 1
+                            indexed_trace = await api.get(
+                                "/api/datasources/proxy/uid/news-traces/api/traces/"
+                                + indexed_traces[0]["traceID"]
+                            )
+                            indexed_trace.raise_for_status()
+                            indexed_spans = [
+                                span
+                                for batch in indexed_trace.json()["batches"]
+                                for scope in batch["scopeSpans"]
+                                for span in scope["spans"]
+                            ]
+                            assert {"job.index", "embed", "index"} <= {
+                                span["name"] for span in indexed_spans
+                            }
+                            indexed_root = next(
+                                span
+                                for span in indexed_spans
+                                if span["name"] == "job.index"
+                            )
+                            assert (
+                                base64.b64decode(
+                                    indexed_root["links"][0]["traceId"]
+                                ).hex()
+                                == article_trace
+                            )
+                            assert (
+                                base64.b64decode(
+                                    indexed_root["links"][0]["spanId"]
+                                ).hex()
+                                == str(index_parent[0]).split("-")[2]
+                            )
+                            indexed_attributes = {
+                                a["key"]: a["value"] for a in indexed_root["attributes"]
+                            }
+                            assert (
+                                int(indexed_attributes["job_id"]["intValue"])
+                                == index_row[0]
+                            )
+                            assert int(indexed_attributes["attempt"]["intValue"]) == 1
                             attempts = await api.get(
                                 "/api/datasources/proxy/uid/news-traces/api/search",
                                 params={
@@ -299,5 +366,15 @@ def test_unavailable_exporter_does_not_stop_ingestion(
                     ).fetchone() == (2,)
 
             await consume_until(app, done)
+            await app.run_worker_async(
+                queues=["index"], wait=False, install_signal_handlers=False
+            )
+            with psycopg.connect(database) as connection:
+                assert connection.execute(
+                    "SELECT count(*) FROM articles WHERE embedding IS NOT NULL"
+                ).fetchone() == (1,)
+                assert connection.execute(
+                    "SELECT count(*) FROM procrastinate_jobs WHERE queue_name='index' AND status='succeeded'"
+                ).fetchone() == (1,)
 
     asyncio.run(run())

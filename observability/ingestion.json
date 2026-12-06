@@ -11,7 +11,7 @@
   "panels": [
     {
       "id": 1,
-      "title": "Articles stored, duplicate or failed",
+      "title": "Articles stored, indexed, duplicate or failed",
       "type": "timeseries",
       "datasource": {
         "uid": "news-metrics"
@@ -107,6 +107,27 @@
           "refId": "A",
           "query": "{ resource.service.name = \"news-worker\" }",
           "queryType": "traceql"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "title": "Feed to searchable, p95 seconds",
+      "type": "timeseries",
+      "datasource": {
+        "uid": "news-metrics"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 16,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.95, sum by(le) (rate(news_feed_to_searchable_seconds_bucket[5m])))",
+          "legendFormat": "p95"
         }
       ]
     }

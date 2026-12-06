@@ -2,6 +2,26 @@
 
 One section per measurement, written when a question needs a number. Each records the question, the command and committed script that ran it, the machine and versions, the number of runs and their spread, the limiting resource, and what the result does not cover.
 
+## Step 4: embedding capacity gate
+
+The 30 articles/second gate is missed at the current 0.5 CPU cap. The final driver verification reached 6.90 to 7.35 articles/second, with a median of 7.32. The initial three single-article trials reached 6.29 to 6.49, median 6.38. The simplest library batch call, eight articles at once, also missed it: 4.48 to 5.48 articles/second, median 5.45. No production batching was added.
+
+Run `uv run --offline --no-sync python -m scripts.bench_embeddings` after `make setup` and `docker compose build worker`. Add `--batch-size 8` for the batch experiment. [Raw results](benchmarks/004-embeddings.json) record every run.
+
+Both sides use the pinned MiniLM model through FastEmbed, one inference thread, the saved NASA and Schneier pages and Compose's 512 MiB memory limit. Each trial embeds 120 articles after warmup. Outputs are materialized and validated, with no inference errors. The initial single-article runs took 18.50, 18.81 and 19.08 seconds. After the benchmark driver was updated to honor the worker settings, three confirmation runs took 16.32, 16.40 and 17.39 seconds. Both used one thread and one concurrent embedding. These separate runs are not evidence of a speedup. Batch runs took 21.90, 26.81 and 22.01 seconds. Model download and image setup each completed within a minute; the measurement stayed within its 15-minute allowance.
+
+The limiter is the CPU quota. `cpu.max` is `50000 100000`, and each trial consumes almost exactly 0.5 CPU-seconds per elapsed second, with sustained quota throttling. Anonymous memory is about 204 MiB for single articles and 307 MiB for batches. This measures embedding in isolation. The stack check below measures the resident model alongside ingestion. The host is arm64 with 12 logical CPUs available to Docker and load averages near 2. Trials ran consecutively by side, so these results establish that neither meets the gate, rather than a precise batch speed comparison.
+
+Recommendation: keep ordinary per-article jobs and measure the existing concurrency setting at three embeddings with a 3 CPU quota, subject to approval. This adds no batching coordinator and stays below half the machine's cores. Alternatively, keep the current caps and accept a longer replay. No cap or target has been changed.
+
+## Step 4: recovery and stack checks
+
+Measured on 2026-12-06. `uv run --offline --no-sync python -m scripts.replay_indexing --verify-restart` ran three repetitions at two checkpoints, before a vector write and between its commit and native acknowledgement. Each repetition covers normal operation, SIGKILL and SIGTERM. All [18 cases](benchmarks/004-recovery.json) finished with 16 articles and 16 current embeddings. Repeated discovery preserved articles, hashes, first-seen times and embeddings. The script checks the interrupted job's actual vector state at each checkpoint. This host run was not CPU-capped; its timings make no throughput claim.
+
+`uv run --offline --no-sync python scripts/check_stack.py --runs 1` checked the same image under its 0.5 CPU and 512 MiB caps. Each of two [stack runs](benchmarks/004-stack.json) covered three cases: normal ingestion and both shutdown modes. The second verified the final image and verifier fixes. The worker's sampled peak anonymous memory was 363,044,864 bytes, about 346 MiB; Postgres used about 44 MiB and Grafana about 340 MiB. The final confirmation sampled about 344 MiB for the worker and 596 MiB for Grafana. All stayed within their budgets. Articles and completed indexing-job payloads survived Postgres restart; an existing trace survived LGTM restart.
+
+The stack used a disposable fixture database so existing hashes and stored data were preserved. One earlier attempt ran the two checks together; the stack's intentional Postgres restart interrupted the host replay. The recorded replay was rerun after the stack check completed. These small-corpus checks establish restart correctness and sampled resource use, not the final 100k-article targets. Integration tests separately cover a 260-article interrupted rebuild, ranked retrieval, producer links, indexing metrics and exporter failure.
+
 ## Step 3 PR 2: restart correctness on saved responses
 
 Measured on 2026-12-06. The question is whether normal ingestion, SIGKILL and SIGTERM converge to the same articles and pending indexing jobs. This checks correctness on sixteen synthetic URLs backed by a saved NASA page. It does not measure the final scale targets.

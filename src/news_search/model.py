@@ -43,6 +43,17 @@ class Article:
 
 
 @dataclass(frozen=True)
+class IndexArticle:
+    id: int
+    title: str | None
+    text: str
+    content_hash: str
+    canonical_url: str
+    first_seen_at: datetime
+    has_embedding: bool
+
+
+@dataclass(frozen=True)
 class FetchLimits:
     per_site: int = 2
     total: int = 8

@@ -27,5 +27,5 @@ def extract(page: FetchedPage) -> ExtractedContent:
         title=document.title,
         text=document.text,
         canonical_url=canonical_url(document.url, page.url),
-        content_hash=content_hash(document.text),
+        content_hash=content_hash(document.title, document.text),
     )
