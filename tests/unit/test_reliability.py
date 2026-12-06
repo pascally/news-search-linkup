@@ -1,9 +1,13 @@
 from datetime import UTC, datetime, timedelta
 
+import httpx
+import psycopg
 import pytest
+from procrastinate.exceptions import ConnectorException
 from procrastinate.jobs import Job
 
 from news_search.collect.contract import FetchError
+from news_search.process.extract import ExtractionError
 from news_search.wiring.reliability import RetryPolicy
 
 NOW = datetime(2026, 12, 6, tzinfo=UTC)
@@ -11,7 +15,7 @@ NOW = datetime(2026, 12, 6, tzinfo=UTC)
 
 def policy(*, jitter: float = 1, pause: float = 0) -> RetryPolicy:
     return RetryPolicy(
-        attempts=5,
+        max_attempts=5,
         base=5,
         cap=12,
         random=lambda: jitter,
@@ -23,7 +27,7 @@ def policy(*, jitter: float = 1, pause: float = 0) -> RetryPolicy:
 @pytest.mark.parametrize(("attempt", "seconds"), [(0, 5), (1, 10), (2, 12), (3, 12)])
 def test_backoff_grows_and_is_capped(attempt: int, seconds: int) -> None:
     decision = policy().get_retry_decision(
-        exception=RuntimeError("temporary"),
+        exception=ConnectionError("temporary"),
         job=Job(
             task_name="fetch",
             queue="fetch",
@@ -41,9 +45,9 @@ def test_five_attempts_include_the_first_and_jitter_changes_the_delay() -> None:
     job = Job(
         task_name="fetch", queue="fetch", lock=None, queueing_lock=None, attempts=4
     )
-    assert policy().get_retry_decision(exception=RuntimeError(), job=job) is None
+    assert policy().get_retry_decision(exception=ConnectionError(), job=job) is None
     job = Job(task_name="fetch", queue="fetch", lock=None, queueing_lock=None)
-    decision = policy(jitter=0).get_retry_decision(exception=RuntimeError(), job=job)
+    decision = policy(jitter=0).get_retry_decision(exception=ConnectionError(), job=job)
     assert decision is not None and decision.retry_at == NOW + timedelta(seconds=2.5)
 
 
@@ -94,3 +98,88 @@ def test_shutdown_cancellation_can_be_rescheduled() -> None:
         job=Job(task_name="fetch", queue="fetch", lock=None, queueing_lock=None),
     )
     assert decision is not None
+
+
+@pytest.mark.parametrize("status", [400, 401, 403, 404, 410, 422])
+def test_permanent_http_failures_stop_after_the_first_attempt(status: int) -> None:
+    job = Job(task_name="fetch", queue="fetch", lock=None, queueing_lock=None)
+    assert (
+        policy().get_retry_decision(
+            exception=FetchError(
+                "https://example.test/a", "HTTP failure", status_code=status
+            ),
+            job=job,
+        )
+        is None
+    )
+
+
+@pytest.mark.parametrize("status", [408, 429, 500, 503, 599])
+def test_transient_http_failures_can_retry(status: int) -> None:
+    job = Job(task_name="fetch", queue="fetch", lock=None, queueing_lock=None)
+    assert (
+        policy().get_retry_decision(
+            exception=FetchError(
+                "https://example.test/a", "HTTP failure", status_code=status
+            ),
+            job=job,
+        )
+        is not None
+    )
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        FetchError("https://example.test/a", "robots rules deny access"),
+        FetchError("https://example.test/a", "unsupported content"),
+        FetchError("https://example.test/a", "oversized response"),
+        ExtractionError("https://example.test/a", "no article text"),
+        ValueError("bad input"),
+        RuntimeError("unexpected bug"),
+        psycopg.errors.InvalidPassword(),
+        psycopg.errors.NotNullViolation(),
+        SystemExit(),
+    ],
+)
+def test_non_transient_failures_are_retained_without_retry(
+    error: BaseException,
+) -> None:
+    job = Job(task_name="fetch", queue="fetch", lock=None, queueing_lock=None)
+    assert policy().get_retry_decision(exception=error, job=job) is None
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        TimeoutError(),
+        ConnectionError(),
+        httpx.ConnectError("connection lost"),
+        httpx.ReadTimeout("timed out"),
+        httpx.RemoteProtocolError("peer disconnected"),
+        psycopg.OperationalError("connection lost"),
+        psycopg.errors.DeadlockDetected(),
+        psycopg.errors.SerializationFailure(),
+        psycopg.errors.QueryCanceled(),
+    ],
+)
+def test_transient_transport_and_database_failures_can_retry(error: Exception) -> None:
+    job = Job(task_name="fetch", queue="fetch", lock=None, queueing_lock=None)
+    assert policy().get_retry_decision(exception=error, job=job) is not None
+
+
+@pytest.mark.parametrize(
+    ("cause", "retryable"),
+    [
+        (psycopg.errors.DeadlockDetected(), True),
+        (psycopg.errors.NotNullViolation(), False),
+    ],
+)
+def test_native_connector_wrapper_preserves_the_database_retry_decision(
+    cause: Exception, retryable: bool
+) -> None:
+    error = ConnectorException()
+    error.__cause__ = cause
+    job = Job(task_name="fetch", queue="fetch", lock=None, queueing_lock=None)
+    decision = policy().get_retry_decision(exception=error, job=job)
+    assert (decision is not None) is retryable

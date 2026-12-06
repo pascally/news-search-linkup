@@ -43,6 +43,9 @@ class Ingest:
         self.logger.info("Feed polled: %s; %d entries", feed_url, len(items))
 
     async def article(self, item: FeedItem, traceparent: str | None) -> None:
+        if await self.store.completed(item.url):
+            self.logger.info("Article already complete: %s", item.url)
+            return
         page = await self.fetcher.fetch(item.url)
         article = await self.extract(page, item)
         changed = await self.store.save(article, traceparent, discovered_url=item.url)

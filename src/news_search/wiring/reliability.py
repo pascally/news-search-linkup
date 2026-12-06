@@ -4,11 +4,53 @@ from datetime import datetime, timedelta
 from logging import Logger
 from math import ldexp, log2
 
+import httpx
+import psycopg
 from procrastinate import App, BaseRetryStrategy, JobContext, RetryDecision
+from procrastinate.exceptions import ConnectorException
 from procrastinate.jobs import Job, Status
 from procrastinate.worker import Worker
 
 from news_search.collect.contract import FetchError
+
+
+class JobInterrupted(Exception):
+    pass
+
+
+def is_last_attempt(job: Job, max_attempts: int) -> bool:
+    # Procrastinate records the current execution after asking for its retry decision.
+    current_attempt = job.attempts + 1
+    return current_attempt >= max_attempts
+
+
+def is_retryable(exception: BaseException) -> bool:
+    if isinstance(exception, FetchError) and exception.status_code is not None:
+        status = exception.status_code
+        return status in {408, 429} or 500 <= status < 600
+    if isinstance(exception, (FetchError, ConnectorException)):
+        cause = exception.__cause__
+        return cause is not None and is_retryable(cause)
+    if isinstance(exception, psycopg.OperationalError):
+        # Authentication and schema failures cannot be fixed by retrying the job.
+        state = exception.sqlstate
+        return (
+            state is None
+            or state.startswith(("08", "40"))
+            or state in {"53300", "55P03", "57014", "57P01", "57P02", "57P03"}
+        )
+    return isinstance(
+        exception,
+        (
+            TimeoutError,
+            ConnectionError,
+            httpx.TimeoutException,
+            httpx.NetworkError,
+            httpx.RemoteProtocolError,
+            asyncio.CancelledError,
+            JobInterrupted,
+        ),
+    )
 
 
 async def retain_cancelled_job(
@@ -18,7 +60,7 @@ async def retain_cancelled_job(
         return await call_next()
     except asyncio.CancelledError as exc:
         # Native aborted jobs cannot be retried through the administration shell.
-        raise RuntimeError(
+        raise JobInterrupted(
             f"Job {context.job.id} was cancelled before acknowledgement"
         ) from exc
 
@@ -27,14 +69,14 @@ class RetryPolicy(BaseRetryStrategy):
     def __init__(
         self,
         *,
-        attempts: int,
+        max_attempts: int,
         base: float,
         cap: float,
         random: Callable[[], float],
         utcnow: Callable[[], datetime],
         retry_after: Callable[[str], float],
     ) -> None:
-        self.attempts = attempts
+        self.max_attempts = max_attempts
         self.base = base
         self.cap = cap
         self.random = random
@@ -50,24 +92,25 @@ class RetryPolicy(BaseRetryStrategy):
     def get_retry_decision(
         self, *, exception: BaseException, job: Job
     ) -> RetryDecision | None:
-        if (
-            not isinstance(exception, (Exception, asyncio.CancelledError))
-            or job.attempts + 1 >= self.attempts
-        ):
+        if not is_retryable(exception) or is_last_attempt(job, self.max_attempts):
             return None
+        # Check the cap before doubling so huge attempt counters cannot overflow.
+        doublings_to_cap = log2(self.cap) - log2(self.base)
         window = (
             self.cap
-            if job.attempts >= log2(self.cap) - log2(self.base)
+            if job.attempts >= doublings_to_cap
             else ldexp(self.base, job.attempts)
         )
-        delay = window * (0.5 + 0.5 * self.random())
+        # Spread retries across the second half of the backoff window.
+        half_window = window / 2
+        delay = half_window + self.random() * half_window
         if isinstance(exception, FetchError) and exception.status_code in {429, 503}:
             delay = max(delay, self.retry_after(exception.url))
         return RetryDecision(retry_at=self.utcnow() + timedelta(seconds=delay))
 
 
 async def recover_jobs(
-    app: App, *, attempts: int, stalled_seconds: float, logger: Logger
+    app: App, *, max_attempts: int, stalled_seconds: float, logger: Logger
 ) -> None:
     stalled = await app.job_manager.get_stalled_jobs(
         seconds_since_heartbeat=stalled_seconds
@@ -75,7 +118,7 @@ async def recover_jobs(
     for job in stalled:
         if job.queue not in {"poll", "fetch", "maintenance"}:
             continue
-        if job.attempts + 1 >= attempts:
+        if is_last_attempt(job, max_attempts):
             await app.job_manager.finish_job(job, Status.FAILED, delete_job=False)
             logger.error(
                 "Stalled job exhausted attempts: %s %s", job.id, job.task_kwargs

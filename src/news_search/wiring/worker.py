@@ -16,6 +16,8 @@ from news_search.storage.queue import Queue, feed_item
 from news_search.wiring.ingest import build_extractor, open_fetcher
 from news_search.wiring.reliability import (
     RetryPolicy,
+    is_last_attempt,
+    is_retryable,
     recover_jobs,
     retain_cancelled_job,
 )
@@ -50,8 +52,9 @@ async def open_worker(config: Config) -> AsyncIterator[App]:
         ) as fetcher,
     ):
         queue = Queue(app)
+        max_attempts = config.retry_attempts
         retry = RetryPolicy(
-            attempts=config.retry_attempts,
+            max_attempts=max_attempts,
             base=config.retry_base_seconds,
             cap=config.retry_max_seconds,
             random=random,
@@ -68,6 +71,11 @@ async def open_worker(config: Config) -> AsyncIterator[App]:
             logger=logger,
         )
 
+        async def schedule_next_poll(feed_url: str, started: float) -> None:
+            # A temporary retry must finish before a successor takes its queueing lock.
+            remaining_delay = max(0, config.poll_seconds - (monotonic() - started))
+            await queue.poll(feed_url, delay=remaining_delay)
+
         @app.task(name="poll", queue="poll", retry=retry, pass_context=True)
         async def poll(context: JobContext, feed_url: str) -> None:
             if feed_url not in config.feed_urls:
@@ -75,18 +83,12 @@ async def open_worker(config: Config) -> AsyncIterator[App]:
             started = monotonic()
             try:
                 await ingest.poll(feed_url)
-            except Exception:
-                if context.job.attempts + 1 >= config.retry_attempts:
-                    await queue.poll(
-                        feed_url,
-                        delay=max(0, config.poll_seconds - (monotonic() - started)),
-                    )
+            except Exception as exc:
+                if not is_retryable(exc) or is_last_attempt(context.job, max_attempts):
+                    await schedule_next_poll(feed_url, started)
                 raise
             else:
-                await queue.poll(
-                    feed_url,
-                    delay=max(0, config.poll_seconds - (monotonic() - started)),
-                )
+                await schedule_next_poll(feed_url, started)
 
         @app.task(name="fetch", queue="fetch", retry=retry)
         async def fetch(
@@ -107,14 +109,14 @@ async def open_worker(config: Config) -> AsyncIterator[App]:
         async def recover(timestamp: int) -> None:
             await recover_jobs(
                 app,
-                attempts=config.retry_attempts,
+                max_attempts=max_attempts,
                 stalled_seconds=config.stalled_seconds,
                 logger=logger,
             )
 
         await recover_jobs(
             app,
-            attempts=config.retry_attempts,
+            max_attempts=max_attempts,
             stalled_seconds=config.stalled_seconds,
             logger=logger,
         )

@@ -79,6 +79,18 @@ class Store:
                 (feed_url, response.etag, response.last_modified),
             )
 
+    async def completed(self, discovered_url: str) -> bool:
+        async with self.pool.connection() as connection:
+            row = await (
+                await connection.execute(
+                    "SELECT article_id FROM discoveries WHERE url = %s",
+                    (discovered_url,),
+                )
+            ).fetchone()
+        if row is None:
+            raise ValueError("Article has no saved discovery")
+        return row[0] is not None
+
     async def save(
         self,
         article: Article,

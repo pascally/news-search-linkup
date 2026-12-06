@@ -418,26 +418,33 @@ sequenceDiagram
         F->>S: Commit discoveries, fetch jobs and validators together
     end
     F->>P: Schedule next cycle after success
-    P->>H: Fetch discovered article
-    P->>P: Extract in bounded thread
-    P->>S: Lock discovery, compare canonical URL and hash
-    alt discovery already completed
-        S-->>P: Duplicate, leave article unchanged
-    else new or changed article
-        S->>IQ: Save expected hash and traceparent
-        S->>S: Commit article, index job and completed discovery together
-    else equal hash
-        S->>S: Preserve earliest time, mark discovery completed, no index job
+    rect rgb(225,245,238)
+        P->>S: Read discovery completion before fetching, added in PR 2
     end
-    P->>P: Acknowledge fetch job after commit
+    alt already complete
+        S-->>P: Skip download and extraction
+    else incomplete
+        P->>H: Fetch discovered article
+        P->>P: Extract in bounded thread
+        P->>S: Lock discovery, compare canonical URL and hash
+        alt discovery completed concurrently
+            S-->>P: Duplicate, leave article unchanged
+        else new or changed article
+            S->>IQ: Save expected hash and traceparent
+            S->>S: Commit article, index job and completed discovery together
+        else equal hash
+            S->>S: Preserve earliest time, mark discovery completed, no index job
+        end
+    end
+    P->>P: Acknowledge fetch job after commit or completed delivery
     Note over IQ: Pending until step 4, no consumer yet
 ```
 
 Procrastinate opens one Psycopg connection pool for the worker lifetime. `Store` borrows from that same pool for each transaction. It returns connections after commit or rollback. The queue insertion still uses the connection borrowed by storage, so the article and its indexing job commit together.
 
-One fetcher and extraction callable live for the worker lifetime. Poll and fetch jobs share a hostname execution lock in mutex mode. Only one job per hostname runs, so one paused site cannot fill all worker slots. A future poll does not block ready article jobs. The HTTP limits remain upper bounds, including on redirects. A feed URL has its own queueing lock, so only one future poll waits. Removing a feed stops its chain on the next delivery. A successful poll or its final failed attempt schedules the next cycle. Temporary failures reuse the same job with a future retry time. Startup and periodic recovery handle interrupted jobs, as described below.
+One fetcher and extraction callable live for the worker lifetime. Poll and fetch jobs share a hostname execution lock in mutex mode. Only one job per hostname runs, so one paused site cannot fill all worker slots. A future poll does not block ready article jobs. The HTTP limits remain upper bounds, including on redirects. A feed URL has its own queueing lock, so only one future poll waits. Removing a feed stops its chain on the next delivery. A successful poll or a terminal failure schedules the next cycle. Temporary failures reuse the same job with a future retry time. Startup and periodic recovery handle interrupted jobs, as described below.
 
-A completed discovery points to its article. It prevents an old fetch job from overwriting content that another URL has since updated. Conflicting discoveries retain the earliest observation, even if a later observation commits first. Storage uses that persisted time instead of the job's earlier snapshot and corrects an already stored article when needed. An equal content hash keeps the current text and title. Different URLs may resolve to the same canonical URL; the article keeps their earliest discovery time. Index jobs contain the article ID and expected hash. The future consumer must check that hash before committing writes. The payload carries `traceparent`, currently null for polling; instrumentation arrives in PR 3.
+A completed discovery points to its article. The handler reads that marker before fetching and returns successfully if it is complete. This adds one primary-key lookup per fetch job. The connection is returned before any HTTP request. Storage still checks the marker under its row lock, since two deliveries could both read an incomplete discovery. It prevents an old fetch job from overwriting content that another URL has since updated. Conflicting discoveries retain the earliest observation, even if a later observation commits first. Storage uses that persisted time instead of the job's earlier snapshot and corrects an already stored article when needed. An equal content hash keeps the current text and title. Different URLs may resolve to the same canonical URL; the article keeps their earliest discovery time. Index jobs contain the article ID and expected hash. The future consumer must check that hash before committing writes. The payload carries `traceparent`, currently null for polling; instrumentation arrives in PR 3.
 
 
 ## Retries and recovery, built in step 3 PR 2
@@ -459,15 +466,15 @@ sequenceDiagram
         W->>DB: Mark succeeded
     else failure or shutdown cancellation
         W->>R: Exception and native attempt counter
-        alt attempts remain
+        alt transient failure and attempts remain
             R-->>W: Future retry time with jitter and site pause
             W->>DB: Requeue the same job and retain its payload
-        else exhausted
+        else permanent failure or exhausted
             R-->>W: No retry
             W->>DB: Retain failed job and events
         end
     end
-    Note over W,DB: A poll schedules its next cycle after success or final failure
+    Note over W,DB: A poll schedules its next cycle after success or any terminal failure
     opt startup or minute tick
         M->>DB: Find doing jobs with missing or stale worker heartbeats
         M->>DB: Retry through Procrastinate, or fail exhausted jobs
@@ -475,8 +482,10 @@ sequenceDiagram
     end
 ```
 
-A pending successor has the same queueing lock as its poll. Scheduling that successor before a temporary failure would conflict with retrying the current job. Polling now lets Procrastinate schedule temporary retries, then schedules the next cycle after success or exhaustion. It subtracts the current attempt's elapsed time from the configured poll interval. A crash before scheduling is handled by stalled-job recovery.
+A pending successor has the same queueing lock as its poll. Scheduling that successor before a temporary failure would conflict with retrying the current job. Polling lets Procrastinate schedule temporary retries. It schedules the next cycle after success or any terminal failure. A permanent failure ends its job on the first attempt but keeps the feed's regular polling chain. The `schedule_next_poll` helper computes the remaining interval once. A crash before scheduling is handled by stalled-job recovery.
 
 The recovery task runs at startup and once a minute. Its native priority puts it ahead of ordinary jobs at the next free worker slot. It considers worker heartbeats, so a long task with a live worker is left alone. Heartbeats update every ten seconds or one third of the configured stale threshold, whichever is shorter. Worker pruning uses that same threshold. If a stalled poll already has a queued successor, Procrastinate 3.12 marks the old job failed and keeps the successor. This releases its execution lock without project code cancelling or replacing jobs.
 
-The retry policy uses the library's extension point for a capped doubling delay with jitter. A 429 or 503 retry waits at least as long as the fetcher's remaining capped site pause. Queued retries reserve no worker slot. A small worker middleware turns task cancellation into a retryable failure. This keeps exhausted cancellations in the native failed-job store; native aborted jobs cannot be retried by the administration shell. Failed jobs and their original payloads remain in Procrastinate; error tracebacks use its logs. No error table or second dead-letter store is added.
+The retry policy uses the library's extension point for a capped doubling delay with jitter. It retries HTTP 408, 429 and 5xx responses, timeouts and connection failures. Robots denials, other HTTP errors, unsupported content, oversized responses and empty extraction end their jobs at once. Transient database failures can retry too. The classifier reads typed errors, HTTP status codes and the original causes preserved by HTTPX and Procrastinate wrappers. It does not match error text. Unknown errors fail without an automatic retry.
+
+The shared `is_last_attempt` helper includes the current execution in the configured total. The backoff window doubles from its base up to its cap. Jitter chooses a point in the second half of that window. A 429 or 503 retry waits at least as long as the fetcher's remaining capped site pause. Queued retries reserve no worker slot. A small worker middleware turns task cancellation into a distinct retryable interruption. This keeps exhausted cancellations in the native failed-job store; native aborted jobs cannot be retried by the administration shell. Failed jobs and their original payloads remain in Procrastinate; error tracebacks use its logs. No error table or second dead-letter store is added.
