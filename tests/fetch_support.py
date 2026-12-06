@@ -22,6 +22,7 @@ class Clock:
         self.auto = auto
         self.waiting: list[float] = []
         self.changed = asyncio.Event()
+        self.sleep_started = asyncio.Event()
 
     def now(self) -> float:
         return self.value
@@ -41,6 +42,7 @@ class Clock:
             return
         deadline = self.value + seconds
         self.waiting.append(deadline)
+        self.sleep_started.set()
         try:
             while self.value < deadline:
                 await self.changed.wait()

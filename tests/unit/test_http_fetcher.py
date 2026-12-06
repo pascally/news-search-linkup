@@ -8,7 +8,7 @@ from protego import Protego
 
 from news_search.collect.contract import FetchError
 from news_search.model import FetchLimits
-from tests.fetch_support import PAGE, ROBOTS, Clock, fetching, success, until
+from tests.fetch_support import PAGE, ROBOTS, Clock, fetching, success
 
 
 @pytest.mark.parametrize(
@@ -445,33 +445,68 @@ def test_cooldown_from_a_robots_response_blocks_all_requests() -> None:
     asyncio.run(scenario())
 
 
-def test_paused_site_does_not_hold_a_global_slot() -> None:
+@pytest.mark.parametrize("delayed_permission", [False, True])
+def test_paused_site_does_not_hold_a_global_slot(
+    monkeypatch: pytest.MonkeyPatch, delayed_permission: bool
+) -> None:
+    robots_received = asyncio.Event()
+    permission_entered = asyncio.Event()
+    release_permission = threading.Event()
+
     async def handler(request: httpx.Request) -> httpx.Response:
+        if str(request.url) == "https://other.test/robots.txt":
+            robots_received.set()
         if request.url.path == "/busy":
             return httpx.Response(429, headers={"Retry-After": "10"})
         return await success(request)
 
     async def scenario() -> None:
+        loop = asyncio.get_running_loop()
+        original_permission = Protego.can_fetch
+
+        def permission(rules: Protego, url: str, user_agent: str) -> bool:
+            if delayed_permission and url.startswith("https://other.test/"):
+                loop.call_soon_threadsafe(permission_entered.set)
+                if not release_permission.wait(1):
+                    raise RuntimeError("The test did not release robots permission")
+            return original_permission(rules, url, user_agent)
+
+        monkeypatch.setattr(Protego, "can_fetch", permission)
+
+        async def release_after_scheduler_turns() -> None:
+            if delayed_permission:
+                await permission_entered.wait()
+                for _ in range(200):
+                    await asyncio.sleep(0)
+                release_permission.set()
+
+        releasing = asyncio.create_task(release_after_scheduler_turns())
         clock = Clock(auto=False)
         async with fetching(
             handler, clock=clock, limits=replace(FetchLimits(), total=1)
         ) as (fetcher, _, calls):
             first = asyncio.create_task(fetcher.fetch("https://example.test/busy"))
-            await until(lambda: bool(clock.waiting))
+            await asyncio.wait_for(clock.sleep_started.wait(), 1)
             clock.advance(1)
             with pytest.raises(FetchError):
                 await first
             paused = asyncio.create_task(fetcher.fetch("https://example.test/next"))
             healthy = asyncio.create_task(fetcher.fetch("https://other.test/article"))
-            await until(
-                lambda: any(url == "https://other.test/robots.txt" for url, _ in calls)
-            )
+            await asyncio.wait_for(robots_received.wait(), 1)
             clock.advance(1)
-            await until(healthy.done)
-            assert (await healthy).content == PAGE
-            assert not paused.done()
-            clock.advance(9)
-            assert (await paused).content == PAGE
+            try:
+                assert (await asyncio.wait_for(healthy, 1)).content == PAGE
+                assert ("https://other.test/article", 2) in calls
+                assert not paused.done()
+                clock.advance(9)
+                assert (await paused).content == PAGE
+                assert ("https://example.test/next", 11) in calls
+            finally:
+                release_permission.set()
+                for task in (healthy, paused, releasing):
+                    if not task.done():
+                        task.cancel()
+                await asyncio.gather(healthy, paused, releasing, return_exceptions=True)
 
     asyncio.run(scenario())
 
