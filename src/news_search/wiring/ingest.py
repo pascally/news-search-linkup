@@ -7,7 +7,6 @@ from time import monotonic
 
 import httpx
 
-from news_search.collect.contract import Fetcher
 from news_search.collect.http_fetcher import HttpFetcher
 from news_search.model import Article, FeedItem, FetchedPage, FetchLimits
 from news_search.process.extract import ExtractionError, extract
@@ -16,7 +15,7 @@ from news_search.process.extract import ExtractionError, extract
 @asynccontextmanager
 async def open_fetcher(
     limits: FetchLimits, logger: Logger, *, user_agent: str
-) -> AsyncIterator[Fetcher]:
+) -> AsyncIterator[HttpFetcher]:
     async with httpx.AsyncClient(
         limits=httpx.Limits(max_connections=limits.total), follow_redirects=False
     ) as client:

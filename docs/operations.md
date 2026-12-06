@@ -86,3 +86,40 @@ The content hash is SHA-256 of UTF-8 text after converting CRLF and CR line endi
 Extraction runs through `asyncio.to_thread`, so the event loop remains available and the calling context follows the work. The configured concurrency must be a positive integer. Cancellation waits for a running thread to finish before releasing its slot, including when cancelled again. Cancelling queued work starts no extraction. CPU and memory capacity remain unmeasured; the default is provisional.
 
 Saved pages and their sources are in `tests/fixtures/pages/README.md`. Replaying them with a new processor produces the same articles and content keys. Storage, retries and the crash-and-restart worker check arrive in step 3.
+
+## Storage and worker
+
+Step 3 PR 1 adds `news migrate` and `news worker`. Procrastinate 3.12.0, Psycopg 3.3.9 and Alembic 1.20.1 are pinned. Alembic runs both the application migrations and Procrastinate's bundled migrations. A session advisory lock serializes migration commands. Queue migrations are irreversible; back up the database before upgrading it.
+
+| Variable | Default | Effect |
+|---|---|---|
+| `NEWS_DATABASE_URL` | `postgresql://news:news@localhost:5432/news` | Storage and queue database |
+| `NEWS_SEARCH_DATABASE_URL` | Main database URL | Separate URL reserved for the search process |
+| `NEWS_FEED_URLS` | Empty | Comma-separated HTTP or HTTPS feed URLs; required by the worker |
+| `NEWS_POLL_SECONDS` | `300` | Delay from a poll's start to its next scheduled job |
+| `NEWS_WORKER_CONCURRENCY` | `8` | Maximum active polling and article jobs in this process |
+| `NEWS_DB_TIMEOUT_SECONDS` | `10` | Connection, statement, lock and queue-pool wait deadlines |
+
+Limits are provisional. Counts are positive integers and durations are positive finite seconds. Configuration reports omit database userinfo, query parameters and fragments. `news doctor` still reports configuration only; database health checks and Compose arrive in PR 3.
+
+For now, start an existing local Postgres database or use this disposable test service. Port 55432 avoids the usual local Postgres port. No account is needed.
+
+```sh
+docker run --name news-search-step3-test --rm -d \
+  -e POSTGRES_PASSWORD=news -e POSTGRES_USER=news -e POSTGRES_DB=news \
+  -p 127.0.0.1:55432:5432 postgres:18.3-alpine
+export NEWS_DATABASE_URL=postgresql://news:news@localhost:55432/news
+uv run news migrate
+export NEWS_FEED_URLS=https://feeds.bbci.co.uk/news/world/rss.xml
+uv run news worker
+```
+
+Migrations can be repeated. The worker refuses a missing or incompatible schema and gives a remedy. One worker consumes the `poll` and `fetch` queues. It leaves the `index` queue pending. Stop normally with Ctrl-C or SIGTERM to let Procrastinate drain running jobs. Automatic recovery after a hard kill is PR 2 work.
+
+Each feed has one durable next poll, scheduled before its download. A failed feed keeps polling. ETag and Last-Modified advance with discoveries and fetch jobs in one transaction. A 304 adds no discoveries but updates returned validators; absent headers keep their previous values. The same discovered URL never schedules a second fetch. Feed downloads share the existing robots cache, spacing, cooldowns, deadlines and decoded body cap. They also accept RSS, Atom, XML and plain text MIME types. A cross-origin redirect drops conditional headers.
+
+Poll and fetch jobs use Procrastinate's hostname mutex. At most one job for a hostname runs, so a paused site cannot occupy all job slots when concurrency is at least two. Concurrency one runs serially. A future poll does not block a ready article. The HTTP limits still cap redirects, whose destination may differ from the job's original hostname.
+
+Articles use the canonical URL as their unique key. Equal text hashes add no index job. Changed text replaces the current article and queues its expected hash in the same transaction. Completing the discovery in that transaction makes repeated fetch delivery harmless, even after another URL updates the article. The hash does not prevent the original page download.
+
+Run `make check-integration` against local Postgres. Its default admin URL is `postgresql://news:news@localhost:55432/news`; override it with `NEWS_TEST_DATABASE_URL`. The test user must be able to create and drop temporary databases. The tests use saved feed and page responses through an HTTP mock, never publishers. CI starts the same Postgres image. Stop the disposable service with `docker stop news-search-step3-test` when finished.

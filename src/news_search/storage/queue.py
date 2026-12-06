@@ -1,0 +1,66 @@
+from contextlib import suppress
+from datetime import datetime
+from urllib.parse import urlsplit
+
+import psycopg
+from procrastinate import App
+from procrastinate.exceptions import AlreadyEnqueued
+
+from news_search.model import FeedItem
+
+
+class Queue:
+    def __init__(self, app: App) -> None:
+        self.app = app
+
+    async def poll(self, feed_url: str, *, delay: float = 0) -> None:
+        # A durable future poll can already exist after a worker restart.
+        with suppress(AlreadyEnqueued):
+            await self.app.configure_task(
+                "poll",
+                queue="poll",
+                lock=urlsplit(feed_url).hostname,
+                lock_mode="mutex",
+                queueing_lock=feed_url,
+                schedule_in={"seconds": delay},
+            ).defer_async(feed_url=feed_url)
+
+    async def fetch(
+        self,
+        connection: psycopg.AsyncConnection[tuple[object, ...]],
+        item: FeedItem,
+        traceparent: str | None,
+    ) -> None:
+        await self.app.configure_task(
+            "fetch",
+            queue="fetch",
+            connection=connection,
+            lock=urlsplit(item.url).hostname,
+            lock_mode="mutex",
+        ).defer_async(
+            url=item.url,
+            feed_url=item.feed_url,
+            first_seen_at=item.first_seen_at.isoformat(),
+            traceparent=traceparent,
+        )
+
+    async def index(
+        self,
+        connection: psycopg.AsyncConnection[tuple[object, ...]],
+        article_id: int,
+        content_hash: str,
+        traceparent: str | None,
+    ) -> None:
+        await self.app.configure_task(
+            "index", queue="index", connection=connection
+        ).defer_async(
+            article_id=article_id, content_hash=content_hash, traceparent=traceparent
+        )
+
+
+def feed_item(url: str, feed_url: str, first_seen_at: str) -> FeedItem:
+    timestamp = datetime.fromisoformat(first_seen_at)
+    offset = timestamp.utcoffset()
+    if offset is None or offset.total_seconds() != 0:
+        raise ValueError("Job first_seen_at must be UTC")
+    return FeedItem(url, feed_url, timestamp)

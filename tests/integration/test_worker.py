@@ -1,0 +1,236 @@
+import asyncio
+from collections.abc import Callable, Coroutine
+from dataclasses import replace
+from pathlib import Path
+from typing import cast
+
+import httpx
+import psycopg
+import pytest
+from procrastinate.worker import Worker
+from psycopg.rows import dict_row
+
+from news_search.config import load_config
+from news_search.storage.migrate import migrate
+from news_search.wiring.worker import open_worker
+from tests.extraction_support import NASA_TEXT, NASA_URL, PAGES
+
+FEEDS = Path(__file__).parents[1] / "fixtures/feeds"
+
+
+def test_worker_replays_saved_inputs_and_keeps_conditional_state(
+    database: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    migrate(database)
+    calls: list[httpx.Request] = []
+    original_client = httpx.AsyncClient
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        calls.append(request)
+        if request.url.path == "/robots.txt":
+            return httpx.Response(200, text="User-agent: *\nAllow: /\n")
+        if request.url.path == "/broken":
+            return httpx.Response(503)
+        if request.url.path == "/feed":
+            if request.headers.get("If-None-Match") in {"v1", "v2"}:
+                assert request.headers["If-Modified-Since"] == "yesterday"
+                return httpx.Response(304, headers={"ETag": "v2"})
+            return httpx.Response(
+                200,
+                headers={
+                    "Content-Type": "application/rss+xml",
+                    "ETag": "v1",
+                    "Last-Modified": "yesterday",
+                },
+                content=(FEEDS / "two-entries.xml").read_bytes(),
+            )
+        return httpx.Response(
+            200,
+            headers={"Content-Type": "text/html"},
+            content=(PAGES / "nasa.html").read_bytes(),
+        )
+
+    def client(**kwargs: object) -> httpx.AsyncClient:
+        return original_client(transport=httpx.MockTransport(respond))
+
+    monkeypatch.setattr(httpx, "AsyncClient", client)
+    config = replace(
+        load_config({}),
+        database_url=database,
+        feed_urls=("https://broken.test/broken", "https://healthy.test/feed"),
+        fetch=replace(load_config({}).fetch, min_delay_seconds=0.001),
+    )
+
+    async def drain() -> None:
+        async with open_worker(config) as app:
+            worker = Worker(
+                app=app,
+                queues=["poll", "fetch"],
+                concurrency=2,
+                install_signal_handlers=False,
+            )
+            run = cast(Callable[[], Coroutine[object, object, None]], worker.run)
+            stop = cast(Callable[[], None], worker.stop)
+            running = asyncio.create_task(run())
+            try:
+                async with asyncio.timeout(5):
+                    while True:
+                        async with await psycopg.AsyncConnection.connect(
+                            database
+                        ) as connection:
+                            row = await (
+                                await connection.execute(
+                                    "SELECT count(*) FROM procrastinate_jobs WHERE queue_name IN ('poll', 'fetch') AND (status = 'doing' OR (status = 'todo' AND scheduled_at <= now()))"
+                                )
+                            ).fetchone()
+                        if row == (0,):
+                            break
+                        await asyncio.sleep(0.01)
+            finally:
+                stop()
+                await running
+
+    asyncio.run(drain())
+    with psycopg.connect(database, row_factory=dict_row) as connection:
+        articles = connection.execute("SELECT * FROM articles").fetchall()
+        assert len(articles) == 1
+        assert (articles[0]["canonical_url"], articles[0]["text"]) == (
+            NASA_URL,
+            NASA_TEXT,
+        )
+        first_seen = articles[0]["first_seen_at"]
+        assert connection.execute(
+            "SELECT count(*) AS n FROM procrastinate_jobs WHERE queue_name = 'index'"
+        ).fetchone() == {"n": 1}
+        assert connection.execute(
+            "SELECT count(*) AS n FROM procrastinate_jobs WHERE status = 'failed'"
+        ).fetchone() == {"n": 1}
+        assert connection.execute(
+            "SELECT count(*) AS n FROM procrastinate_jobs WHERE queue_name = 'poll' AND status = 'todo' AND scheduled_at > now()"
+        ).fetchone() == {"n": 2}
+        # Bring the next durable polls forward, as though five minutes had elapsed.
+        connection.execute(
+            "UPDATE procrastinate_jobs SET scheduled_at = now() WHERE queue_name = 'poll' AND status = 'todo'"
+        )
+    asyncio.run(drain())
+    with psycopg.connect(database, row_factory=dict_row) as connection:
+        assert connection.execute("SELECT first_seen_at FROM articles").fetchone() == {
+            "first_seen_at": first_seen
+        }
+        assert connection.execute(
+            "SELECT count(*) AS n FROM discoveries"
+        ).fetchone() == {"n": 2}
+        assert connection.execute(
+            "SELECT count(*) AS n FROM procrastinate_jobs WHERE queue_name = 'fetch'"
+        ).fetchone() == {"n": 2}
+        assert connection.execute(
+            "SELECT count(*) AS n FROM procrastinate_jobs WHERE queue_name = 'index'"
+        ).fetchone() == {"n": 1}
+        connection.execute(
+            "UPDATE procrastinate_jobs SET scheduled_at = now() WHERE queue_name = 'poll' AND status = 'todo'"
+        )
+    asyncio.run(drain())
+    feeds = [request for request in calls if request.url.path == "/feed"]
+    assert len(feeds) == 3 and feeds[-1].headers["If-None-Match"] == "v2"
+    assert (
+        len(
+            [
+                r
+                for r in calls
+                if r.url.host == "healthy.test" and r.url.path == "/robots.txt"
+            ]
+        )
+        == 3
+    )
+
+
+def test_worker_refuses_an_unmigrated_database(database: str) -> None:
+    config = replace(load_config({}), database_url=database)
+
+    async def run() -> None:
+        with pytest.raises(RuntimeError, match="news migrate"):
+            async with open_worker(config):
+                pytest.fail("Worker started without a schema")
+
+    asyncio.run(run())
+
+
+def test_one_waiting_site_leaves_job_capacity_for_a_healthy_feed(
+    database: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from datetime import UTC, datetime
+
+    from procrastinate import App, PsycopgConnector
+
+    from news_search.model import FeedItem, FetchedFeed
+    from news_search.storage.articles import Store
+
+    migrate(database)
+    original_client = httpx.AsyncClient
+
+    async def run() -> None:
+        healthy = asyncio.Event()
+        bad = asyncio.Event()
+        release = asyncio.Event()
+
+        async def respond(request: httpx.Request) -> httpx.Response:
+            if request.url.path == "/robots.txt":
+                return httpx.Response(200, text="User-agent: *\nAllow: /\n")
+            if request.url.host == "waiting.test":
+                bad.set()
+                await release.wait()
+                return httpx.Response(
+                    200, headers={"Content-Type": "text/html"}, content=b""
+                )
+            healthy.set()
+            return httpx.Response(
+                200,
+                headers={"Content-Type": "application/rss+xml"},
+                content=(FEEDS / "empty.xml").read_bytes(),
+            )
+
+        def client(**kwargs: object) -> httpx.AsyncClient:
+            return original_client(transport=httpx.MockTransport(respond))
+
+        monkeypatch.setattr(httpx, "AsyncClient", client)
+        store = Store(database, App(connector=PsycopgConnector(conninfo=database)), 3)
+        await store.discover(
+            "https://waiting.test/feed",
+            FetchedFeed("https://waiting.test/feed", b"", 200, None, None),
+            tuple(
+                FeedItem(
+                    f"https://waiting.test/{number}",
+                    "https://waiting.test/feed",
+                    datetime.now(UTC),
+                )
+                for number in range(8)
+            ),
+            None,
+        )
+        config = replace(
+            load_config({}),
+            database_url=database,
+            feed_urls=("https://healthy.test/feed",),
+            fetch=replace(load_config({}).fetch, min_delay_seconds=0.001),
+        )
+        async with open_worker(config) as app:
+            worker = Worker(
+                app=app,
+                queues=["poll", "fetch"],
+                concurrency=2,
+                install_signal_handlers=False,
+                shutdown_graceful_timeout=0.01,
+            )
+            run_worker = cast(Callable[[], Coroutine[object, object, None]], worker.run)
+            stop = cast(Callable[[], None], worker.stop)
+            running = asyncio.create_task(run_worker())
+            try:
+                async with asyncio.timeout(2):
+                    await bad.wait()
+                    await healthy.wait()
+                assert not release.is_set()
+            finally:
+                stop()
+                await running
+
+    asyncio.run(run())

@@ -16,6 +16,15 @@ class FetchedPage:
 
 
 @dataclass(frozen=True)
+class FetchedFeed:
+    url: str
+    content: bytes
+    status: int
+    etag: str | None
+    last_modified: str | None
+
+
+@dataclass(frozen=True)
 class ExtractedContent:
     title: str | None
     text: str

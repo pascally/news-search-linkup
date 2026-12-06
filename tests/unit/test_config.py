@@ -90,3 +90,53 @@ def test_each_fetch_limit_is_configurable(name: str, field: str, value: float) -
 def test_invalid_fetch_limits_explain_the_setting(name: str, value: str) -> None:
     with pytest.raises(ValueError, match=name):
         load_config({name: value})
+
+
+def test_worker_settings_are_configurable() -> None:
+    config = load_config(
+        {
+            "NEWS_DATABASE_URL": "postgresql://u:p@localhost/db",
+            "NEWS_FEED_URLS": "https://one.test/rss,https://two.test/atom",
+            "NEWS_POLL_SECONDS": "60",
+            "NEWS_WORKER_CONCURRENCY": "3",
+            "NEWS_DB_TIMEOUT_SECONDS": "4",
+        }
+    )
+    assert config.database_url == "postgresql://u:p@localhost/db"
+    assert config.search_database_url == config.database_url
+    assert config.feed_urls == ("https://one.test/rss", "https://two.test/atom")
+    assert (
+        config.poll_seconds,
+        config.worker_concurrency,
+        config.db_timeout_seconds,
+    ) == (60, 3, 4)
+    assert "p@" not in str(describe_config(config))
+
+
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [
+        ("NEWS_DATABASE_URL", ""),
+        ("NEWS_DATABASE_URL", "sqlite:///db"),
+        ("NEWS_FEED_URLS", "bad"),
+        ("NEWS_FEED_URLS", "https://x.test:bad/feed"),
+        ("NEWS_POLL_SECONDS", "0"),
+        ("NEWS_WORKER_CONCURRENCY", "0"),
+        ("NEWS_DB_TIMEOUT_SECONDS", "nan"),
+    ],
+)
+def test_bad_worker_settings_explain_the_remedy(name: str, value: str) -> None:
+    with pytest.raises(ValueError, match=name):
+        load_config({name: value})
+
+
+def test_configuration_report_hides_libpq_query_credentials() -> None:
+    config = load_config(
+        {
+            "NEWS_DATABASE_URL": "postgresql://localhost/news?user=reader&password=example-test-secret#private"
+        }
+    )
+    report = describe_config(config)
+    assert report["NEWS_DATABASE_URL"] == "postgresql://localhost/news"
+    assert report["NEWS_SEARCH_DATABASE_URL"] == "postgresql://localhost/news"
+    assert "example-test-secret" not in str(report)

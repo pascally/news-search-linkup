@@ -12,7 +12,17 @@ ALLOWED = {
     "cli": {"cli", "config", "wiring"},
     "collect": {"model", "collect.contract"},
     "process": {"model", "process.canonical_url", "process.dedup"},
-    "wiring": {"wiring", "collect", "config", "model", "process"},
+    "storage": {"model", "storage"},
+    "pipelines": {"model", "storage", "collect.contract"},
+    "wiring": {
+        "wiring",
+        "collect",
+        "config",
+        "model",
+        "process",
+        "storage",
+        "pipelines",
+    },
 }
 
 

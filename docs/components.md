@@ -7,7 +7,7 @@ Each stage sits behind a module or a contract, so a component can be replaced wi
 | Discovery | RSS and Atom feeds through `feedparser` 6.0.14 | A standard-library XML parser | Handles both formats and recovers entries from damaged feeds. We keep valid links and combine parser and skip reasons into one warning per parse. | Feeds miss sections: add news sitemaps (below) |
 | Fetch | `httpx`, async, with a limit per site | Scrapy | Both need custom robots and cooldown policies; HTTPX avoids crawler integration. | Broader crawling features remove more code than their integration adds |
 | Extraction | `trafilatura` 2.4.0 | Per-site parsers | Extracts text and metadata without a parser for each site's HTML; saved pages check its output. | A key site extracts badly |
-| Queue and storage | Postgres, through a queue library (roadmap step 3 compares it with hand-written `SKIP LOCKED`) | A message broker (RabbitMQ, Kafka, SQS) | One service for data and queue, with transactions | Around 1,000 jobs a second, or several consumers reading the same events |
+| Queue and storage | Postgres, Procrastinate and Psycopg | Hand-written `SKIP LOCKED` queue | Approved for step 3. Reuses scheduling, job claims, retries and failed-job operations in the same data service. | Library transactions or failure handling cannot meet the crash checks |
 | Index | Postgres full-text + pgvector | OpenSearch | No extra service; hybrid search in one database | Several million articles, or a need for BM25, analyzers or sharding |
 | Embeddings | `all-MiniLM-L6-v2` through ONNX Runtime, local | `bge-small-en-v1.5` | Same size (384 dimensions), smaller model (6 layers against 12), so faster; to be measured at roadmap step 4 | The known-item check fails, or multilingual search (requires re-embedding) |
 | Ranking | Rank fusion only | A small cross-encoder reranking the top results | No second model run on each search, no training data; relevance is not a target | Relevance becomes a goal: add a reranker in `rank/`, then learning to rank once click data exists |
@@ -56,5 +56,22 @@ The [decision log](decisions.tsv) keeps the Scrapy comparison evidence and size 
 Trafilatura's `bare_extraction` returns text and metadata together. We enable metadata and disable reader comments. Plain functions validate the returned URL and hash the text. `extract(page)` returns page-derived content; wiring adds the feed context. Per-site parsers would need separate selectors and maintenance for every publisher. No extraction accuracy or throughput benchmark is claimed here.
 
 `build_extractor` in wiring runs these functions through `asyncio.to_thread`. Each returned callable shares one concurrency limit across its calls. Reuse it for the worker lifetime. Extraction has no second implementation or new protocol.
+
+## Components for step 3
+
+Procrastinate, Psycopg and Alembic are approved in [spec 003](specs/003-ingestion-worker.md). The adapter estimates below count production Python only, excluding tests, migration SQL and shared feed/article logic. The spec separately estimates all hand-written lines outside tests for each PR, including SQL, configuration, scripts and docs. No performance or memory result is implied.
+
+| Job | Approved component | Hand-written alternative | Estimated code to own | Why this choice; cost and switch point |
+|---|---|---|---|---|
+| Durable jobs and scheduling | Procrastinate with Psycopg | Psycopg with `FOR UPDATE SKIP LOCKED`, scheduling, retries and recovery written here | Library adapter and policies: 200–350 lines across PRs 1 and 2. Hand-written queue: 500–800 lines. | Reuses job claims, scheduling, retries, failed-job operations and heartbeats without another service. We still own atomic application writes, recovery scheduling and missing source/error context. Reconsider if library transactions or failure handling cannot meet the crash checks. |
+| Schema migrations | Alembic with Procrastinate's bundled migrations | A SQL-file runner with its own version table and locking | Alembic setup and commands: 60–120 lines. Hand-written runner: 150–250 lines. | Shares a migration command for application and queue tables. Adds SQLAlchemy for migration tooling; runtime article storage stays plain Psycopg SQL. Add migration locking. Reconsider if the integration requires more custom lifecycle code than it removes. |
+
+Procrastinate documents [deferral on an application-owned transaction](https://procrastinate.readthedocs.io/en/stable/howto/production/external_connection.html), which lets an article and its indexing job commit together. Its [stalled-job guide](https://procrastinate.readthedocs.io/en/stable/howto/production/retry_stalled_jobs.html) requires explicit recovery after a hard kill. The [Alembic integration](https://procrastinate.readthedocs.io/en/stable/changelog.html) includes queue migrations, and [Alembic supports transactional PostgreSQL migrations](https://github.com/sqlalchemy/alembic).
+
+Use Procrastinate's retained failed jobs as the dead-letter store. Its [administration shell and Python API](https://procrastinate.readthedocs.io/en/stable/howto/production/monitoring.html) provide inspection and job actions. [Manual retry](https://procrastinate.readthedocs.io/en/stable/howto/advanced/retry.html#retry-a-job-manually) preserves event history. Configure [retention](https://procrastinate.readthedocs.io/en/stable/howto/production/delete_finished_jobs.html) to keep failed jobs. Project code covers only a verified gap, such as retaining error details alongside the source and trace context.
+
+Article storage keeps one current row per canonical URL. The content hash detects changes; history is not stored. Article updates and indexing-job insertion share a transaction. Indexing jobs carry the expected hash so the consumer can reject stale work before committing.
+
+For PR 3, keep the already planned OpenTelemetry and local Grafana choice. The [LGTM development image](https://grafana.com/docs/opentelemetry/docker-lgtm/) packages the local telemetry backends. Its memory use under our replay is still to be checked against the existing 1 GB cap.
 
 ## Search load: what one machine holds
