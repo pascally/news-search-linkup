@@ -40,13 +40,15 @@ def test_stack_check_rejects_unlimited_or_excessive_worker_cpu(
 
 
 @pytest.mark.parametrize(
-    ("remove_fails", "creation_fails"), [(False, False), (True, False), (False, True)]
+    ("remove_fails", "creation_fails", "exit_code"),
+    [(False, False, 0), (True, False, 0), (False, True, 0), (False, False, 1)],
 )
 def test_replay_exit_during_sampling_is_safe_and_cleanup_always_restarts_worker(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
     remove_fails: bool,
     creation_fails: bool,
+    exit_code: int,
 ) -> None:
     calls: list[tuple[str, ...]] = []
     requests: list[str] = []
@@ -80,7 +82,7 @@ def test_replay_exit_during_sampling_is_safe_and_cleanup_always_restarts_worker(
                         {
                             "State": {
                                 "Running": replay_inspections <= 2,
-                                "ExitCode": 0,
+                                "ExitCode": exit_code,
                                 "OOMKilled": False,
                             }
                         }
@@ -107,6 +109,8 @@ def test_replay_exit_during_sampling_is_safe_and_cleanup_always_restarts_worker(
         if arguments[:2] == ("compose", "exec"):
             return json.dumps({"services": {"database": {"ok": True}}})
         if arguments[0] == "logs":
+            if exit_code != 0:
+                return "Replay worker timed out on its first case"
             return json.dumps(
                 {
                     "logger": "news_search.replay",
@@ -141,7 +145,12 @@ def test_replay_exit_during_sampling_is_safe_and_cleanup_always_restarts_worker(
     monkeypatch.setattr(
         "sys.argv", ["check_stack.py", "--runs", "1", "--output", str(output)]
     )
-    if creation_fails:
+    if exit_code != 0:
+        with pytest.raises(RuntimeError, match="Replay worker timed out") as error:
+            asyncio.run(check_stack.main())
+        assert '"ExitCode": 1' in str(error.value)
+        assert not output.exists()
+    elif creation_fails:
         with pytest.raises(RuntimeError, match="injected creation failure"):
             asyncio.run(check_stack.main())
     elif remove_fails:
@@ -154,6 +163,8 @@ def test_replay_exit_during_sampling_is_safe_and_cleanup_always_restarts_worker(
             == 64
         )
     assert ("compose", "start", "worker") in calls
-    if not creation_fails:
+    if exit_code != 0:
+        assert requests == []
+    elif not creation_fails:
         assert sum("/traces/" + "a" * 32 in url for url in requests) == 2
         assert not any("/traces/" + "b" * 32 in url for url in requests)

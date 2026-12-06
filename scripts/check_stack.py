@@ -147,26 +147,31 @@ async def main() -> None:
                 state = json.loads(await docker("inspect", replay_name))[0]["State"]
                 if not state["Running"]:
                     if state["ExitCode"] != 0 or state["OOMKilled"]:
-                        raise RuntimeError(await docker("logs", replay_name))
+                        raise RuntimeError(
+                            f"Replay worker failed: {json.dumps(state)}\n"
+                            + await docker("logs", replay_name)
+                        )
                     break
                 for name, container in {**containers, "worker": replay_name}.items():
                     try:
                         sample = await docker(
                             "exec", container, "cat", "/sys/fs/cgroup/memory.stat"
                         )
-                    except RuntimeError:
-                        if name != "worker":
-                            raise
-                        finished = json.loads(await docker("inspect", replay_name))[0][
+                    except RuntimeError as sampling_error:
+                        finished = json.loads(await docker("inspect", container))[0][
                             "State"
                         ]
                         if (
-                            finished["Running"]
-                            or finished["ExitCode"] != 0
-                            or finished["OOMKilled"]
+                            name == "worker"
+                            and not finished["Running"]
+                            and finished["ExitCode"] == 0
+                            and not finished["OOMKilled"]
                         ):
-                            raise
-                        continue
+                            continue
+                        raise RuntimeError(
+                            f"Cannot sample {name}: {json.dumps(finished)}\n"
+                            + await docker("logs", container)
+                        ) from sampling_error
                     values = dict(line.split() for line in sample.splitlines())
                     peaks[name] = max(peaks[name], int(values["anon"]))
                 await asyncio.sleep(0.2)
