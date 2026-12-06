@@ -14,6 +14,10 @@ def run_doctor(
         if name.startswith(("NEWS_FETCH_", "NEWS_ROBOTS_", "NEWS_EXTRACT_")):
             env.pop(name)
     env.pop("NEWS_LOG_LEVEL", None)
+    env.pop("NEWS_OTLP_ENDPOINT", None)
+    env.pop("NEWS_TELEMETRY_EXPORT_SECONDS", None)
+    env["NEWS_DATABASE_URL"] = "postgresql://news:news@127.0.0.1:1/news"
+    env.pop("NEWS_SEARCH_DATABASE_URL", None)
     if level is not None:
         env["NEWS_LOG_LEVEL"] = level
     if user_agent is not None:
@@ -42,14 +46,14 @@ def run_doctor(
 def test_doctor_reports_loaded_configuration(level: str | None, expected: str) -> None:
     result = run_doctor(level)
 
-    assert result.returncode == 0, result.stderr
+    assert result.returncode == 1, result.stderr
     assert json.loads(result.stdout) == {
         "version": version("news-search"),
         "config": {
             "NEWS_LOG_LEVEL": expected,
             "NEWS_EXTRACT_CONCURRENCY": 2,
-            "NEWS_DATABASE_URL": "postgresql://localhost:5432/news",
-            "NEWS_SEARCH_DATABASE_URL": "postgresql://localhost:5432/news",
+            "NEWS_DATABASE_URL": "postgresql://127.0.0.1:1/news",
+            "NEWS_SEARCH_DATABASE_URL": "postgresql://127.0.0.1:1/news",
             "NEWS_FEED_URLS": "",
             "NEWS_POLL_SECONDS": 300,
             "NEWS_WORKER_CONCURRENCY": 8,
@@ -58,6 +62,8 @@ def test_doctor_reports_loaded_configuration(level: str | None, expected: str) -
             "NEWS_RETRY_BASE_SECONDS": 5,
             "NEWS_RETRY_MAX_SECONDS": 300,
             "NEWS_STALLED_SECONDS": 60,
+            "NEWS_OTLP_ENDPOINT": "",
+            "NEWS_TELEMETRY_EXPORT_SECONDS": 15,
             "NEWS_FETCH_USER_AGENT": "news-search/0.1 (+https://github.com/pascally)",
             "NEWS_FETCH_PER_SITE": 2,
             "NEWS_FETCH_TOTAL": 8,
@@ -68,14 +74,19 @@ def test_doctor_reports_loaded_configuration(level: str | None, expected: str) -
             "NEWS_FETCH_MAX_RETRY_AFTER_SECONDS": 300,
             "NEWS_ROBOTS_CACHE_SECONDS": 86400,
         },
-        "services": {},
+        "services": {
+            "database": {
+                "ok": False,
+                "remedy": "Start docker compose up, then run news migrate. Database schema unavailable. Check NEWS_DATABASE_URL and run news migrate.",
+            }
+        },
     }
 
 
 def test_doctor_reports_the_configured_user_agent() -> None:
     value = "review-bot/1.0 (+https://example.test/contact)"
     result = run_doctor(None, user_agent=value)
-    assert result.returncode == 0, result.stderr
+    assert result.returncode == 1, result.stderr
     assert json.loads(result.stdout)["config"]["NEWS_FETCH_USER_AGENT"] == value
 
 

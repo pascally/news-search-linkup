@@ -489,3 +489,54 @@ The recovery task runs at startup and once a minute. Its native priority puts it
 The retry policy uses the library's extension point for a capped doubling delay with jitter. It retries HTTP 408, 429 and 5xx responses, timeouts and connection failures. Robots denials, other HTTP errors, unsupported content, oversized responses and empty extraction end their jobs at once. Transient database failures can retry too. The classifier reads typed errors, HTTP status codes and the original causes preserved by HTTPX and Procrastinate wrappers. It does not match error text. Unknown errors fail without an automatic retry.
 
 The shared `is_last_attempt` helper includes the current execution in the configured total. The backoff window doubles from its base up to its cap. Jitter chooses a point in the second half of that window. A 429 or 503 retry waits at least as long as the fetcher's remaining capped site pause. Queued retries reserve no worker slot. A small worker middleware turns task cancellation into a distinct retryable interruption. This keeps exhausted cancellations in the native failed-job store; native aborted jobs cannot be retried by the administration shell. Failed jobs and their original payloads remain in Procrastinate; error tracebacks use its logs. No error table or second dead-letter store is added.
+
+## Local deployment and telemetry, built in step 3 PR 3
+
+Green marks the Compose deployment and telemetry added by this PR. One application image supplies migrations, the worker and the doctor. Search is not implemented yet.
+
+```mermaid
+flowchart LR
+    subgraph compose[Local Compose project]
+        P[(Postgres and durable jobs)]
+        M[Migration command]
+        W[Ingestion worker]
+        subgraph lgtm[LGTM container]
+            C[OTLP collector]
+            B[Metrics, traces and logs]
+            G[Grafana dashboard]
+        end
+        P -->|healthy| M -->|schema ready| W
+        W -->|articles and jobs| P
+        W -.->|batched OTLP/HTTP| C --> B --> G
+    end
+    W -->|polite requests| F[Publisher feeds and pages]
+    classDef added fill:#E1F5EE,stroke:#0F6E56
+    class M,W,C,B,G added
+```
+
+Postgres and LGTM use persistent volumes. The worker starts after migrations, without waiting for LGTM. Exporters use bounded background queues and timeouts. Export failures can lose telemetry but cannot undo committed articles or jobs. Container memory and worker CPU caps are settings; the replay samples anonymous process memory rather than reclaimable file cache.
+
+```mermaid
+sequenceDiagram
+    participant P as Poll consumer
+    participant Q as Postgres jobs
+    participant A as Article consumer
+    participant I as Pending index queue
+    participant C as Local OTLP collector
+    rect rgb(225,245,238)
+        Note over P: New trace with job ID and attempt, linked to queued context
+        P->>P: fetch_feed, parse_feed, discover spans
+        P->>Q: Fetch job with discovery span's traceparent
+        Q->>A: Original URL, first-seen time and traceparent
+        Note over A: New trace with job ID and attempt, linked to discovery
+        A->>A: Completion check, then fetch, extract and store spans
+        A->>I: Index job with storage span's traceparent, in article transaction
+        A-->>Q: Acknowledge after commit
+        P-->>C: Cycle summary, source logs and spans
+        A-->>C: Stored, duplicate or failed outcome; retries and dead letters
+    end
+```
+
+The completion check can end a repeated delivery before another HTTP request. Storage retains its transactional guard. Each job attempt has a new trace linked to its producer span. Later polls and retries have their own traces. Continuing a producer's trace would also work and would not require keeping its span open. The indexing consumer will follow the same link rule in step 4. No stored outcome is reported as indexed. `telemetry.py` owns providers, exporters, JSON logging and propagation. Pipeline code names the stages. Wiring passes the telemetry object and supplies the native worker middleware; stages and storage make no OpenTelemetry calls.
+
+Consumer spans carry the native job ID and its attempt counter plus one. Failure logs carry those fields too. One `job_source` helper reads an article URL or feed URL; maintenance jobs have no source URL. `RetryPolicy.will_retry` supplies the decision used by the queue, telemetry and next-poll scheduling. Span and log batches and metric exports share a configurable 15-second interval. Backend tests use one second. The POC keeps 100% tracing until step 6 measures its cost.

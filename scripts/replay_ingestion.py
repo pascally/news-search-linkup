@@ -25,6 +25,7 @@ from psycopg.conninfo import make_conninfo
 from news_search.config import load_config
 from news_search.storage.migrate import migrate, options
 from news_search.wiring.admin import open_admin
+from news_search.wiring.doctor import setup_logging
 from news_search.wiring.worker import open_worker
 
 SCRIPT = Path(__file__).resolve()
@@ -98,7 +99,7 @@ async def worker(
         return result
 
     config = replace(
-        load_config({}),
+        load_config(os.environ),
         database_url=database,
         feed_urls=("https://replay.test/feed",),
         stalled_seconds=0.5,
@@ -122,7 +123,8 @@ async def wait_for(
                 return
             if child.returncode is not None:
                 raise RuntimeError(f"Replay worker exited with code {child.returncode}")
-            await asyncio.sleep(0.02)
+            # Parent and child share the worker CPU cap; avoid spending it on polling.
+            await asyncio.sleep(0.2)
 
 
 async def replay(
@@ -261,6 +263,12 @@ async def replay(
         await asyncio.wait_for(child.wait(), 10)
         if child.returncode != 0:
             raise RuntimeError(f"Replay worker exited with code {child.returncode}")
+        traceparent = str(
+            query(
+                database,
+                "SELECT args->>'traceparent' FROM procrastinate_jobs WHERE queue_name = 'index' LIMIT 1",
+            )[0][0]
+        )
         return {
             "mode": mode,
             "articles": len(before),
@@ -270,6 +278,7 @@ async def replay(
             "committed_before_ack": committed_before_ack,
             "recovery_seconds": recovery_seconds,
             "drain_seconds": drained,
+            "trace_id": traceparent.split("-")[1],
         }
     except BaseException:
         logfile.flush()
@@ -345,5 +354,5 @@ async def main() -> None:
 
 
 if __name__ == "__main__":
-    logging.basicConfig(level=logging.WARNING)
+    setup_logging(load_config(os.environ).log_level)
     asyncio.run(main())

@@ -4,14 +4,15 @@ A backend for ranked, text-only news search: articles come in from RSS feeds, an
 
 ## Quick start
 
-Needs GNU Make 3.81 or later and [uv 0.13.5 or later](https://docs.astral.sh/uv/getting-started/installation/). No account or API key.
+Needs Docker Compose, GNU Make 3.81 or later and [uv 0.13.5 or later](https://docs.astral.sh/uv/getting-started/installation/). No account or API key.
 
 ```sh
 make setup
-uv run news doctor
+docker compose up -d --wait --build
+docker compose exec worker news doctor
 ```
 
-`make setup` installs Python 3.14.9 and the locked dependencies. `news doctor` reports the version and configuration as JSON. To start local Postgres, migrate storage and run the worker, follow [docs/operations.md](docs/operations.md#storage-and-worker). Compose and database health checks arrive later in step 3.
+`make setup` installs Python 3.14.9 and the locked dependencies. `news doctor` checks configuration, database connectivity and schema readiness. Grafana is at [localhost:3000](http://localhost:3000/d/news-ingestion). Settings, offline replay and runbooks are in [docs/operations.md](docs/operations.md#compose-and-telemetry).
 
 ## Test
 
@@ -30,7 +31,7 @@ Detail per step: [docs/roadmap.md](docs/roadmap.md).
 |---|---|---|
 | 1 | RSS discovery | Built; saved feeds parse offline |
 | 2 | Fetch and extract | Polite fetching and article extraction built |
-| 3 | Storage, queue and worker; Compose, telemetry, local Grafana | Storage, retries and recovery built; Compose and telemetry next |
+| 3 | Storage, queue and worker; Compose, telemetry, local Grafana | Built; Compose, linked traces, JSON logs and local Grafana |
 | 4 | Embeddings and index | |
 | 5 | Search API | |
 | 6 | Final measurement of the targets, including a crash during a full replay | |

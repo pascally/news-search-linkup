@@ -13,7 +13,9 @@ class Queue:
     def __init__(self, app: App) -> None:
         self.app = app
 
-    async def poll(self, feed_url: str, *, delay: float = 0) -> None:
+    async def poll(
+        self, feed_url: str, *, delay: float = 0, traceparent: str | None = None
+    ) -> None:
         # A durable future poll can already exist after a worker restart.
         with suppress(AlreadyEnqueued):
             await self.app.configure_task(
@@ -23,7 +25,7 @@ class Queue:
                 lock_mode="mutex",
                 queueing_lock=feed_url,
                 schedule_in={"seconds": delay},
-            ).defer_async(feed_url=feed_url)
+            ).defer_async(feed_url=feed_url, traceparent=traceparent)
 
     async def fetch(
         self,

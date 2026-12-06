@@ -1,11 +1,12 @@
 import logging
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from random import random
 from time import monotonic
 
 from procrastinate import App, JobContext, PsycopgConnector
+from procrastinate.worker import Worker
 
 from news_search.collect.rss import RssSource
 from news_search.config import Config
@@ -13,11 +14,12 @@ from news_search.pipelines.ingest import Ingest
 from news_search.storage.articles import Store
 from news_search.storage.migrate import options, require_schema
 from news_search.storage.queue import Queue, feed_item
+from news_search.telemetry import Telemetry, open_telemetry
 from news_search.wiring.ingest import build_extractor, open_fetcher
 from news_search.wiring.reliability import (
     RetryPolicy,
-    is_last_attempt,
-    is_retryable,
+    job_attempt,
+    job_source,
     recover_jobs,
     retain_cancelled_job,
 )
@@ -26,7 +28,6 @@ from news_search.wiring.reliability import (
 @asynccontextmanager
 async def open_worker(config: Config) -> AsyncIterator[App]:
     await require_schema(config.database_url, config.db_timeout_seconds)
-    logger = logging.getLogger("news_search.ingest")
     connector = PsycopgConnector(
         conninfo=config.database_url,
         min_size=1,
@@ -45,6 +46,46 @@ async def open_worker(config: Config) -> AsyncIterator[App]:
             "stalled_worker_timeout": config.stalled_seconds,
         },
     )
+    with open_telemetry(
+        config.otlp_endpoint, export_seconds=config.telemetry_export_seconds
+    ) as telemetry:
+        async with _open_worker(config, app, connector, telemetry):
+            yield app
+
+
+@asynccontextmanager
+async def _open_worker(
+    config: Config, app: App, connector: PsycopgConnector, telemetry: Telemetry
+) -> AsyncIterator[None]:
+    logger = logging.getLogger("news_search.ingest")
+
+    async def observe_job(
+        call_next: Callable[[], Awaitable[object]], context: JobContext, worker: Worker
+    ) -> object:
+        task = context.job.task_name
+        source = job_source(context.job)
+        attempt = job_attempt(context.job)
+        parent = context.job.task_kwargs.get("traceparent")
+        with telemetry.consume(
+            "job." + task,
+            source,
+            parent if isinstance(parent, str) else None,
+            job_id=context.job.id,
+            attempt=attempt,
+        ):
+            try:
+                return await call_next()
+            except BaseException as exc:
+                telemetry.failure(
+                    task,
+                    source,
+                    will_retry=retry.will_retry(exception=exc, job=context.job),
+                    job_id=context.job.id,
+                    attempt=attempt,
+                )
+                raise
+
+    app.worker_defaults["worker_middleware"] = [observe_job, retain_cancelled_job]
     async with (
         app.open_async(),
         open_fetcher(
@@ -69,22 +110,27 @@ async def open_worker(config: Config) -> AsyncIterator[App]:
             store=Store(connector.pool, app),
             utcnow=lambda: datetime.now(UTC),
             logger=logger,
+            telemetry=telemetry,
         )
 
         async def schedule_next_poll(feed_url: str, started: float) -> None:
             # A temporary retry must finish before a successor takes its queueing lock.
             remaining_delay = max(0, config.poll_seconds - (monotonic() - started))
-            await queue.poll(feed_url, delay=remaining_delay)
+            await queue.poll(
+                feed_url, delay=remaining_delay, traceparent=telemetry.traceparent()
+            )
 
         @app.task(name="poll", queue="poll", retry=retry, pass_context=True)
-        async def poll(context: JobContext, feed_url: str) -> None:
+        async def poll(
+            context: JobContext, feed_url: str, traceparent: str | None = None
+        ) -> None:
             if feed_url not in config.feed_urls:
                 return
             started = monotonic()
             try:
                 await ingest.poll(feed_url)
             except Exception as exc:
-                if not is_retryable(exc) or is_last_attempt(context.job, max_attempts):
+                if not retry.will_retry(exception=exc, job=context.job):
                     await schedule_next_poll(feed_url, started)
                 raise
             else:
@@ -94,9 +140,9 @@ async def open_worker(config: Config) -> AsyncIterator[App]:
         async def fetch(
             url: str, feed_url: str, first_seen_at: str, traceparent: str | None
         ) -> None:
-            await ingest.article(feed_item(url, feed_url, first_seen_at), traceparent)
+            await ingest.article(feed_item(url, feed_url, first_seen_at))
 
-        @app.periodic(cron="* * * * *")
+        @app.periodic(cron="* * * * *", task_kwargs={"traceparent": None})
         @app.task(
             name="recover",
             queue="maintenance",
@@ -106,24 +152,26 @@ async def open_worker(config: Config) -> AsyncIterator[App]:
             lock_mode="mutex",
             retry=retry,
         )
-        async def recover(timestamp: int) -> None:
+        async def recover(timestamp: int, traceparent: str | None = None) -> None:
             await recover_jobs(
                 app,
                 max_attempts=max_attempts,
                 stalled_seconds=config.stalled_seconds,
                 logger=logger,
+                telemetry=telemetry,
             )
 
-        await recover_jobs(
-            app,
-            max_attempts=max_attempts,
-            stalled_seconds=config.stalled_seconds,
-            logger=logger,
-        )
-
-        for feed_url in config.feed_urls:
-            await queue.poll(feed_url)
-        yield app
+        with telemetry.stage("worker.startup", None):
+            await recover_jobs(
+                app,
+                max_attempts=max_attempts,
+                stalled_seconds=config.stalled_seconds,
+                logger=logger,
+                telemetry=telemetry,
+            )
+            for feed_url in config.feed_urls:
+                await queue.poll(feed_url, traceparent=telemetry.traceparent())
+        yield
 
 
 async def run_worker(config: Config) -> None:

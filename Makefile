@@ -2,7 +2,7 @@ UV ?= uv
 RUN = $(UV) run --offline --no-sync
 UV_HELP = Install or upgrade uv to the version required in pyproject.toml: https://docs.astral.sh/uv/getting-started/installation/
 
-.PHONY: setup check check-integration
+.PHONY: setup check check-integration check-stack
 
 setup:
 	@if ! command -v "$(UV)" >/dev/null 2>&1 || ! "$(UV)" --offline version --short >/dev/null; then \
@@ -24,3 +24,6 @@ check-integration:
 	else \
 		printf '%s\n' 'No integration test files found.'; \
 	fi
+
+check-stack:
+	$(RUN) python scripts/check_stack.py

@@ -81,3 +81,9 @@ Article storage keeps one current row per canonical URL. The content hash detect
 For PR 3, keep the already planned OpenTelemetry and local Grafana choice. The [LGTM development image](https://grafana.com/docs/opentelemetry/docker-lgtm/) packages the local telemetry backends. Its memory use under our replay is still to be checked against the existing 1 GB cap.
 
 ## Search load: what one machine holds
+
+### Compose and telemetry implementation
+
+Use the OpenTelemetry Python SDK and its OTLP/HTTP exporter, both pinned at 1.46.1. The rejected alternative is hand-written exporters, trace propagation and buffering, roughly 200–350 additional lines. The SDK supplies bounded batches, network deadlines and background export. A small stdlib logging handler forwards the project's JSON records to its logs API. Providers belong to a worker lifetime, so tests and restarts do not replace global SDK providers. Reconsider the exporter if measured loss or export overhead prevents meeting the targets.
+
+Keep the approved `grafana/otel-lgtm` development bundle, pinned at 0.42.0 and an image digest. Separate collector, metrics, tracing, logging and Grafana containers would add service configuration and resource management without helping this local POC. A single volume preserves telemetry; provisioned data sources and a dashboard make the first run usable. Locality, health checks and memory measurements are checked by `scripts/check_stack.py`. A production monitoring deployment remains outside this take-home.

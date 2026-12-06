@@ -24,6 +24,35 @@ def test_default_user_agent_identifies_the_public_owner_profile() -> None:
     assert describe_config(config)["NEWS_FETCH_USER_AGENT"] == expected
 
 
+def test_telemetry_is_opt_in_for_host_processes_and_normalizes_the_endpoint() -> None:
+    assert load_config({}).otlp_endpoint is None
+    assert load_config({}).database_url == "postgresql://news:news@localhost:5432/news"
+    config = load_config({"NEWS_OTLP_ENDPOINT": "http://localhost:4318/"})
+    assert config.otlp_endpoint == "http://localhost:4318"
+    assert describe_config(config)["NEWS_OTLP_ENDPOINT"] == "http://localhost:4318"
+
+
+@pytest.mark.parametrize(
+    "endpoint", ["bad", "ftp://localhost", "http://localhost:bad", "http://bad host"]
+)
+def test_invalid_telemetry_endpoint_has_a_remedy(endpoint: str) -> None:
+    with pytest.raises(ValueError, match="NEWS_OTLP_ENDPOINT"):
+        load_config({"NEWS_OTLP_ENDPOINT": endpoint})
+
+
+def test_telemetry_export_interval_is_reported_and_configurable() -> None:
+    assert load_config({}).telemetry_export_seconds == 15
+    config = load_config({"NEWS_TELEMETRY_EXPORT_SECONDS": "1"})
+    assert config.telemetry_export_seconds == 1
+    assert describe_config(config)["NEWS_TELEMETRY_EXPORT_SECONDS"] == 1
+
+
+@pytest.mark.parametrize("value", ["0", "-1", "nan", "inf", "bad", "5e-324", "1e100"])
+def test_invalid_telemetry_export_interval_has_a_remedy(value: str) -> None:
+    with pytest.raises(ValueError, match="NEWS_TELEMETRY_EXPORT_SECONDS"):
+        load_config({"NEWS_TELEMETRY_EXPORT_SECONDS": value})
+
+
 def test_fetch_user_agent_is_configurable() -> None:
     value = "review-bot/1.0 (+https://example.test/contact)"
     config = load_config({"NEWS_FETCH_USER_AGENT": value})

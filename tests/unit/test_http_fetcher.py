@@ -481,6 +481,7 @@ def test_concurrent_requests_stay_within_host_and_total_limits() -> None:
     maximum = 0
     per_host: dict[str, int] = {}
     release = asyncio.Event()
+    at_capacity = asyncio.Event()
 
     async def handler(request: httpx.Request) -> httpx.Response:
         nonlocal active, maximum
@@ -491,6 +492,8 @@ def test_concurrent_requests_stay_within_host_and_total_limits() -> None:
         per_host[host] = per_host.get(host, 0) + 1
         maximum = max(maximum, active)
         assert per_host[host] <= 1
+        if active == 2:
+            at_capacity.set()
         await release.wait()
         active -= 1
         per_host[host] -= 1
@@ -505,9 +508,12 @@ def test_concurrent_requests_stay_within_host_and_total_limits() -> None:
                 for host in ["one", "two", "three"]
                 for number in range(3)
             ]
-            await until(lambda: active == 2)
-            assert len([count for count in per_host.values() if count]) == 2
-            release.set()
+            try:
+                async with asyncio.timeout(1):
+                    await at_capacity.wait()
+                assert len([count for count in per_host.values() if count]) == 2
+            finally:
+                release.set()
             assert all(page.content == PAGE for page in await asyncio.gather(*tasks))
         assert maximum == 2
 

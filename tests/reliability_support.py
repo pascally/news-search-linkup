@@ -13,6 +13,7 @@ async def consume_until(app: App, condition: Callable[[], bool]) -> None:
         concurrency=2,
         install_signal_handlers=False,
         fetch_job_polling_interval=0.01,
+        worker_middleware=app.worker_defaults.get("worker_middleware", []),
     )
     run = cast(Callable[[], Coroutine[object, object, None]], worker.run)
     stop = cast(Callable[[], None], worker.stop)

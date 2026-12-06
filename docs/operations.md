@@ -198,3 +198,50 @@ This takes under five minutes on the development machine. It uses local Postgres
 Each of three repetitions runs normal ingestion, SIGKILL and SIGTERM against separate temporary databases. The worker pauses after eight of sixteen article commits, before acknowledging that fetch job. The SIGKILL case restarts after an accelerated 0.5-second stale threshold. The SIGTERM case releases the paused job and verifies that it succeeds before exit, then restarts to finish the queued work. All cases compare canonical URLs and text hashes, pending index jobs, discovery times and counts after replaying the feed again. Indexing jobs remain pending.
 
 Use `--runs 1` for the shorter CI check and `--output PATH` to save the JSON report. Recovery time runs from SIGKILL until the original job is requeued. Drain time runs from worker start, or restart in the interrupted cases, until all sixteen fetch jobs are acknowledged. This is a correctness check on a small synthetic corpus. The final scale and resource measurements remain in step 6.
+
+## Compose and telemetry
+
+From a fresh clone, run `make setup`, `make check`, then `docker compose up -d --wait --build`. The stack runs Postgres, a migration command, the worker and Grafana. No account or API key is needed. The default feed is BBC World. One application image supplies migrations, the worker and the doctor. The future search process will use it too. It runs as a non-root user.
+
+Open [News ingestion](http://localhost:3000/d/news-ingestion) in Grafana. The provisioned views show article outcomes, retries, dead letters, source warnings and ingestion traces. Click a trace ID in a log to open its trace. Stored articles are not indexed yet. Indexing, freshness and search metrics start with their consumers in steps 4 and 5.
+
+`docker compose exec worker news doctor` checks settings, database connectivity and the schema version. It returns JSON and exits nonzero with a remedy if a check fails. Passwords are removed from displayed URLs. A host process uses `NEWS_DATABASE_URL=postgresql://news:news@localhost:55432/news` to reach Compose's database.
+
+| Setting | Default | Effect |
+|---|---|---|
+| `NEWS_OTLP_ENDPOINT` | Empty on the host | OTLP/HTTP destination; empty disables export. Compose uses `http://grafana:4318` |
+| `NEWS_TELEMETRY_EXPORT_SECONDS` | `15` | Interval for span and log batches and metric exports. Tests use `1`. Values must be finite, at least `0.001` seconds and within the platform's thread-wait limit |
+| `NEWS_POSTGRES_MEMORY` | `1536m` | Postgres container memory cap |
+| `NEWS_WORKER_MEMORY` | `512m` | Worker and migration memory cap |
+| `NEWS_WORKER_CPUS` | `0.5` | Worker and migration CPU quota; keep it at or below half the Docker cores |
+| `NEWS_GRAFANA_MEMORY` | `1024m` | LGTM container memory cap |
+| `NEWS_DB_PORT` | `55432` | Host loopback port for Postgres |
+| `NEWS_GRAFANA_PORT` | `3000` | Host loopback port for Grafana |
+| `NEWS_OTLP_PORT` | `4318` | Host loopback port for OTLP/HTTP |
+
+Images and SDK packages are pinned. The LGTM image includes the collector, metrics, traces and logs backends. Its Go services use `GOMEMLIMIT=96MiB` and `GOGC=50` to encourage collection within the existing container budget. Grafana reporting and plugin preinstallation are disabled. Published ports bind only to loopback. Postgres and LGTM keep data in named volumes. `docker compose stop` preserves them. `docker compose down -v` deletes this project's volumes.
+
+The worker starts when migrations finish. It does not depend on the telemetry backend being healthy. SDK batch exporters run away from ingestion, with a one-second network timeout and bounded queues. Failed exports log diagnostics and do not roll back articles. Telemetry can be lost when an exporter is unavailable or the worker is killed; Postgres jobs and articles remain the durable record.
+
+Every poll and fetch consumer starts a new trace linked to its queued `traceparent`. Fetch jobs carry the discovery span's context. Index jobs carry the storage span's context. The stages are `fetch_feed`, `parse_feed`, `discover`, `fetch`, `extract` and `store`. Each `job.*` span also carries `job_id` and `attempt`. The attempt is Procrastinate's current counter plus one, so the first automatic attempt is `1`. Manual requeues retain and advance that counter, so it is not an exact execution count after manual retries. The trace ID distinguishes each execution.
+
+Logs are JSON. They include trace and span IDs only when a valid span is active. Job failures also include source, job ID, attempt and outcome. Maintenance jobs have no source URL. Each polling attempt emits a summary or a source failure. The worker's retry policy supplies the same retry decision to queue scheduling, telemetry and the next-poll check.
+
+Known limitation: tracing is kept at 100%, with no application sampling policy. This is the accepted choice for the POC. Step 6 must measure telemetry CPU, memory, export volume and disk growth under the scale replay. Step 7 revisits sampling using those results. Sampling separate job traces independently can remove a producer trace that another retained trace links to. Trace sampling also leaves log and metric volume unchanged.
+
+The counters are `news_articles_total` with `outcome=stored|duplicate|failed`, `news_retries_total` and `news_dead_letters_total`. They describe outcomes observed by the worker. They are best-effort telemetry, not a transactional audit of queue state. Retained failed jobs and their native events remain the source of truth.
+
+Useful queries in Grafana Explore:
+
+- Metrics: `sum by (outcome) (news_articles_total)`, `sum by (task) (news_retries_total)`, `sum by (task) (news_dead_letters_total)`.
+- Logs: `{service_name="news-worker"} | json | outcome="dead_letter"`. Add `| source="https://example.test/article"` to inspect one source.
+- Traces: `{ resource.service.name = "news-worker" }`. Open a slow trace to compare its stage durations. Follow its link to the discovery trace.
+- Job attempts: `{ span.task = "job.fetch" && span.job_id = 123 }`. Replace `123` with the job ID. Failure logs can be found with `{service_name="news-worker"} | json | job_id="123"`.
+
+In the pinned LGTM 0.42.0 bundle, Grafana 13.3.2 calls span links **References**. Expand `job.fetch`, open **References**, and choose **View Linked Span**. This opens the polling trace beside the article trace. The article-to-discovery click path was verified with the saved-response replay.
+
+### Offline stack verification
+
+Use default ports and `NEWS_FEED_URLS=http://fixtures:8000/feed NEWS_TELEMETRY_EXPORT_SECONDS=1 docker compose --profile fixtures up -d --wait --build`. The extra fixture service serves saved feed and page responses on the Docker network. It makes no publisher requests. Then run `make check-integration` and `make check-stack`.
+
+`make check-stack` runs three normal, three SIGKILL and three SIGTERM replays with telemetry enabled. It samples `anon` from each container's `memory.stat`, including the replay worker's children and health checks. It checks the CPU quota, memory caps, expected article URLs and hashes, indexing jobs, and article, pending-job and trace persistence after restarting Postgres and LGTM. Its JSON report defaults to the system temporary directory. These small-corpus checks do not establish throughput, freshness or final scale targets.
