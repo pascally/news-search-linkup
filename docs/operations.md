@@ -252,6 +252,8 @@ Use default ports and `NEWS_FEED_URLS=http://fixtures:8000/feed NEWS_TELEMETRY_E
 
 Step 4 consumes the existing index queue with plain Procrastinate tasks. Postgres keeps the generated word index current on article writes. Each index task embeds the title followed by the body using the pinned MiniLM model. It retains at most 256 tokens and stores 384 numbers. Word and cosine-vector reads return separate ranked lists; the search API arrives in step 5.
 
+Known limitation: the vector covers only the title and opening text that fit within 256 tokens. Meaning search can miss details later in an article. Word search covers the full article, but it does not guarantee a match for a paraphrase. This is accepted for the POC. Search quality has not yet been measured. Step 7 records a model with a longer input window or splitting articles into passages as possible improvements.
+
 | Setting | Default | Meaning |
 |---|---|---|
 | `NEWS_MODEL_DIR` | `models/minilm` | Host model assets; the image includes this directory under `/app` |

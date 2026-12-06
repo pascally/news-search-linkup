@@ -62,4 +62,5 @@ One section per step. My prompt names the step; this file holds the detail, and 
   - `ponytail-audit` findings are listed with the lines each fix would save; fixes need my approval.
   - Review the duplicate URL validation in `process/canonical_url.py` and `collect/rss.py`. Share one helper in this pass, as requested in PR #3.
   - Revisit 100% tracing using step 6's measurements of telemetry overhead and retained data. The POC keeps every trace; sampling is deferred until measurements justify it.
+  - Document the 256-token embedding limit and the risk of missing later details. Possible improvements are a model with a longer input window or one vector per passage.
   - `docs/retrospective.md` says what I would simplify, and which rule would have prevented it.
