@@ -97,3 +97,52 @@ def test_feed_downloads_have_the_existing_safety_limits(kind: str) -> None:
                 await fetcher.fetch_feed("https://example.test/feed", None, None)
 
     asyncio.run(run())
+
+
+@pytest.mark.parametrize("destination", ["example.test", "other.test"])
+def test_feed_redirects_keep_validators_only_for_the_original_origin(
+    destination: str,
+) -> None:
+    async def run() -> None:
+        requests: list[httpx.Request] = []
+
+        def respond(request: httpx.Request) -> httpx.Response:
+            requests.append(request)
+            if request.url.path == "/robots.txt":
+                return httpx.Response(200, text="User-agent: *\nAllow: /\n")
+            if request.url.path == "/feed":
+                return httpx.Response(
+                    302, headers={"Location": f"https://{destination}/news"}
+                )
+            return httpx.Response(
+                200,
+                headers={"Content-Type": "application/atom+xml"},
+                content=b"<feed/>",
+            )
+
+        clock = Clock()
+        async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as client:
+            fetcher = HttpFetcher(
+                client=client,
+                limits=FetchLimits(),
+                monotonic=clock.now,
+                utcnow=clock.utcnow,
+                sleep=clock.sleep,
+                logger=logging.getLogger("test"),
+                user_agent="test",
+            )
+            response = await fetcher.fetch_feed(
+                "https://example.test/feed", "v1", "yesterday"
+            )
+        assert response.content == b"<feed/>"
+        initial = next(request for request in requests if request.url.path == "/feed")
+        final = next(request for request in requests if request.url.path == "/news")
+        assert initial.headers["If-None-Match"] == "v1"
+        if destination == "example.test":
+            assert final.headers["If-None-Match"] == "v1"
+            assert final.headers["If-Modified-Since"] == "yesterday"
+        else:
+            assert "If-None-Match" not in final.headers
+            assert "If-Modified-Since" not in final.headers
+
+    asyncio.run(run())

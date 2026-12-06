@@ -81,6 +81,7 @@ A folder appears with its first real code: no empty stubs.
 - Python 3.14. `mypy --strict`; ruff, including formatting.
 - Contracts are `typing.Protocol`; shared types are frozen dataclasses; Pydantic stays at the edges (API, config, external payloads).
 - Parse external data once, where it enters, then trust the types.
+- Intent is visible in the code: one parameter, one meaning (no `None` versus `{}` used as a hidden mode); names say what a value is for; a branch that matters is explicit, not implied by truthiness.
 - Business logic is pure functions; clients, clocks and settings are passed in, never global.
 - No `Any` outside an edge, no bare `except`, no default that hides a failure. Every outbound call has a timeout.
 - CPU work (extraction, embedding) leaves the event loop through `asyncio.to_thread` with a concurrency limit; a plain executor loses the trace.

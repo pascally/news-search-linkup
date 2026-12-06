@@ -6,6 +6,7 @@ from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
 from logging import Logger
 from math import isfinite
+from typing import Literal
 from urllib.parse import urljoin, urlsplit
 
 import httpx
@@ -58,7 +59,9 @@ class HttpFetcher:
 
     async def fetch(self, url: str) -> FetchedPage:
         try:
-            page = await self._download(self._url(url), robots=False)
+            page = await self._download(
+                self._url(url), kind="article", conditional_headers={}
+            )
             return FetchedPage(page.url, page.content)
         except FetchError as exc:
             self._logger.warning("Fetch failed for %s: %s", exc.url, exc.reason)
@@ -67,14 +70,14 @@ class HttpFetcher:
     async def fetch_feed(
         self, url: str, etag: str | None, last_modified: str | None
     ) -> FetchedFeed:
-        headers = {}
+        conditional_headers = {}
         if etag is not None:
-            headers["If-None-Match"] = etag
+            conditional_headers["If-None-Match"] = etag
         if last_modified is not None:
-            headers["If-Modified-Since"] = last_modified
+            conditional_headers["If-Modified-Since"] = last_modified
         try:
             return await self._download(
-                self._url(url), robots=False, feed_headers=headers
+                self._url(url), kind="feed", conditional_headers=conditional_headers
             )
         except FetchError as exc:
             self._logger.warning("Feed fetch failed for %s: %s", url, exc.reason)
@@ -186,7 +189,9 @@ class HttpFetcher:
                     path="/robots.txt", query=None, fragment=None
                 )
                 try:
-                    page = await self._download(robots_url, robots=True)
+                    page = await self._download(
+                        robots_url, kind="robots", conditional_headers={}
+                    )
                     text = page.content.decode("utf-8")
                 except FetchError as exc:
                     if exc.status_code not in {404, 410}:
@@ -252,30 +257,26 @@ class HttpFetcher:
         self,
         url: httpx.URL,
         *,
-        robots: bool,
-        feed_headers: dict[str, str] | None = None,
+        kind: Literal["article", "robots", "feed"],
+        conditional_headers: dict[str, str],
     ) -> FetchedFeed:
         origin = self._origin(url)
         for hop in range(self._limits.max_redirects + 1):
             try:
-                async with self._permit(url, robots=robots):
+                async with self._permit(url, robots=kind == "robots"):
                     async with asyncio.timeout(self._limits.timeout_seconds):
+                        request_headers = {"User-Agent": self._agent}
+                        if self._origin(url) == origin:
+                            request_headers.update(conditional_headers)
                         async with self._client.stream(
                             "GET",
                             url,
-                            headers={
-                                "User-Agent": self._agent,
-                                **(
-                                    feed_headers or {}
-                                    if self._origin(url) == origin
-                                    else {}
-                                ),
-                            },
+                            headers=request_headers,
                             follow_redirects=False,
                             timeout=self._limits.timeout_seconds,
                         ) as response:
                             status = response.status_code
-                            if status == 304 and feed_headers is not None:
+                            if status == 304 and kind == "feed":
                                 return FetchedFeed(
                                     str(url),
                                     b"",
@@ -317,19 +318,21 @@ class HttpFetcher:
                                     .strip()
                                     .lower()
                                 )
-                                allowed = (
-                                    {"text/plain"}
-                                    if robots
-                                    else {"text/html", "application/xhtml+xml"}
-                                )
-                                if feed_headers is not None:
-                                    allowed |= {
-                                        "application/rss+xml",
-                                        "application/atom+xml",
-                                        "application/xml",
-                                        "text/xml",
-                                        "text/plain",
-                                    }
+                                match kind:
+                                    case "article":
+                                        allowed = {"text/html", "application/xhtml+xml"}
+                                    case "robots":
+                                        allowed = {"text/plain"}
+                                    case "feed":
+                                        allowed = {
+                                            "text/html",
+                                            "application/xhtml+xml",
+                                            "application/rss+xml",
+                                            "application/atom+xml",
+                                            "application/xml",
+                                            "text/xml",
+                                            "text/plain",
+                                        }
                                 if content_type not in allowed:
                                     raise FetchError(
                                         str(url),

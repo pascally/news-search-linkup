@@ -262,6 +262,8 @@ sequenceDiagram
 
 The cache key includes scheme, hostname and port. Admission state is shared by hostname, so robots requests and redirect hops obey the same pacing and pauses as articles. Waiting for time or capacity does not increment the global active count. The deadline begins after admission and covers connection, headers and the full body of one HTTP request. Each redirect hop is a separate request.
 
+Each internal download has an explicit kind: `article`, `robots` or `feed`. That kind selects content types and whether a 304 is accepted. Conditional headers are separate request data. An empty header dictionary does not change the download kind.
+
 Missing robots files are cached as empty rules. Other robots failures block the article. The longest known crawl delay for a hostname applies, including during robots refreshes. Cooldowns never shrink when another in-flight response asks for a shorter pause. All this state lives in one fetcher instance and disappears on restart. The worker and durable retries arrive in step 3.
 
 Robots freshness is checked again after every wait. Cache age starts when the robots response arrives. Parsing and permission checks run through `asyncio.to_thread`, with at most `NEWS_FETCH_TOTAL` jobs at once. Cancelling one waits for its thread to finish before releasing that CPU slot. If rules expire during this work, or required spacing is longer than their remaining lifetime, the fetch fails with a cache reason. It never uses expired permission or refreshes forever.
@@ -405,6 +407,7 @@ sequenceDiagram
         participant IQ as Index queue
     end
     participant H as Shared HTTP fetcher
+    Note over P,S: Procrastinate and storage share one Psycopg connection pool
     P->>F: Run durable poll job
     F->>P: Schedule next poll before downloading
     F->>H: Conditional GET, with shared robots and site limits
@@ -428,6 +431,8 @@ sequenceDiagram
     P->>P: Acknowledge fetch job after commit
     Note over IQ: Pending until step 4, no consumer yet
 ```
+
+Procrastinate opens one Psycopg connection pool for the worker lifetime. `Store` borrows from that same pool for each transaction. It returns connections after commit or rollback. The queue insertion still uses the connection borrowed by storage, so the article and its indexing job commit together.
 
 One fetcher and extraction callable live for the worker lifetime. Poll and fetch jobs share a hostname execution lock in mutex mode. Only one job per hostname runs, so one paused site cannot fill all worker slots. A future poll does not block ready article jobs. The HTTP limits remain upper bounds, including on redirects. A feed URL has its own queueing lock, so only one future poll waits. Removing a feed stops its chain on the next delivery. Failed polls retain their native failed job and already have a next poll scheduled. Retry policy and stalled-job recovery arrive in PR 2.
 

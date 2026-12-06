@@ -18,15 +18,14 @@ from news_search.wiring.ingest import build_extractor, open_fetcher
 async def open_worker(config: Config) -> AsyncIterator[App]:
     await require_schema(config.database_url, config.db_timeout_seconds)
     logger = logging.getLogger("news_search.ingest")
-    app = App(
-        connector=PsycopgConnector(
-            conninfo=config.database_url,
-            min_size=1,
-            max_size=config.worker_concurrency + 2,
-            timeout=config.db_timeout_seconds,
-            kwargs=options(config.db_timeout_seconds),
-        )
+    connector = PsycopgConnector(
+        conninfo=config.database_url,
+        min_size=1,
+        max_size=config.worker_concurrency + 2,
+        timeout=config.db_timeout_seconds,
+        kwargs=options(config.db_timeout_seconds),
     )
+    app = App(connector=connector)
     async with (
         app.open_async(),
         open_fetcher(
@@ -39,7 +38,7 @@ async def open_worker(config: Config) -> AsyncIterator[App]:
             fetcher=fetcher,
             fetch_feed=fetcher.fetch_feed,
             extract=build_extractor(config.extract_concurrency, logger),
-            store=Store(config.database_url, app, config.db_timeout_seconds),
+            store=Store(connector.pool, app),
             utcnow=lambda: datetime.now(UTC),
             logger=logger,
         )

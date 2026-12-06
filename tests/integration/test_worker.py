@@ -14,6 +14,7 @@ from news_search.config import load_config
 from news_search.storage.migrate import migrate
 from news_search.wiring.worker import open_worker
 from tests.extraction_support import NASA_TEXT, NASA_URL, PAGES
+from tests.storage_support import storing
 
 FEEDS = Path(__file__).parents[1] / "fixtures/feeds"
 
@@ -160,10 +161,7 @@ def test_one_waiting_site_leaves_job_capacity_for_a_healthy_feed(
 ) -> None:
     from datetime import UTC, datetime
 
-    from procrastinate import App, PsycopgConnector
-
     from news_search.model import FeedItem, FetchedFeed
-    from news_search.storage.articles import Store
 
     migrate(database)
     original_client = httpx.AsyncClient
@@ -193,20 +191,20 @@ def test_one_waiting_site_leaves_job_capacity_for_a_healthy_feed(
             return original_client(transport=httpx.MockTransport(respond))
 
         monkeypatch.setattr(httpx, "AsyncClient", client)
-        store = Store(database, App(connector=PsycopgConnector(conninfo=database)), 3)
-        await store.discover(
-            "https://waiting.test/feed",
-            FetchedFeed("https://waiting.test/feed", b"", 200, None, None),
-            tuple(
-                FeedItem(
-                    f"https://waiting.test/{number}",
-                    "https://waiting.test/feed",
-                    datetime.now(UTC),
-                )
-                for number in range(8)
-            ),
-            None,
-        )
+        async with storing(database) as store:
+            await store.discover(
+                "https://waiting.test/feed",
+                FetchedFeed("https://waiting.test/feed", b"", 200, None, None),
+                tuple(
+                    FeedItem(
+                        f"https://waiting.test/{number}",
+                        "https://waiting.test/feed",
+                        datetime.now(UTC),
+                    )
+                    for number in range(8)
+                ),
+                None,
+            )
         config = replace(
             load_config({}),
             database_url=database,

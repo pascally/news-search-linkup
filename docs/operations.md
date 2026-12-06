@@ -98,7 +98,7 @@ Step 3 PR 1 adds `news migrate` and `news worker`. Procrastinate 3.12.0, Psycopg
 | `NEWS_FEED_URLS` | Empty | Comma-separated HTTP or HTTPS feed URLs; required by the worker |
 | `NEWS_POLL_SECONDS` | `300` | Delay from a poll's start to its next scheduled job |
 | `NEWS_WORKER_CONCURRENCY` | `8` | Maximum active polling and article jobs in this process |
-| `NEWS_DB_TIMEOUT_SECONDS` | `10` | Connection, statement, lock and queue-pool wait deadlines |
+| `NEWS_DB_TIMEOUT_SECONDS` | `10` | Connection, statement, lock and pool wait deadlines |
 
 Limits are provisional. Counts are positive integers and durations are positive finite seconds. Configuration reports omit database userinfo, query parameters and fragments. `news doctor` still reports configuration only; database health checks and Compose arrive in PR 3.
 
@@ -114,7 +114,7 @@ export NEWS_FEED_URLS=https://feeds.bbci.co.uk/news/world/rss.xml
 uv run news worker
 ```
 
-Migrations can be repeated. The worker refuses a missing or incompatible schema and gives a remedy. One worker consumes the `poll` and `fetch` queues. It leaves the `index` queue pending. Stop normally with Ctrl-C or SIGTERM to let Procrastinate drain running jobs. Automatic recovery after a hard kill is PR 2 work.
+Migrations can be repeated. The worker refuses a missing or incompatible schema and gives a remedy. One worker consumes the `poll` and `fetch` queues. It leaves the `index` queue pending. Procrastinate and storage share one Psycopg connection pool for the worker lifetime, capped at worker concurrency plus two connections. Each storage operation commits or rolls back before returning its connection. Stop normally with Ctrl-C or SIGTERM to let Procrastinate drain running jobs. Automatic recovery after a hard kill is PR 2 work.
 
 Each feed has one durable next poll, scheduled before its download. A failed feed keeps polling. ETag and Last-Modified advance with discoveries and fetch jobs in one transaction. A 304 adds no discoveries but updates returned validators; absent headers keep their previous values. The same discovered URL never schedules a second fetch. Feed downloads share the existing robots cache, spacing, cooldowns, deadlines and decoded body cap. They also accept RSS, Atom, XML and plain text MIME types. A cross-origin redirect drops conditional headers.
 
