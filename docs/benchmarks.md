@@ -4,7 +4,7 @@ One section per measurement, written when a question needs a number. Each record
 
 ## Step 4: embedding capacity gate
 
-The 30 articles/second gate is missed at the current 0.5 CPU cap. The final driver verification reached 6.90 to 7.35 articles/second, with a median of 7.32. The initial three single-article trials reached 6.29 to 6.49, median 6.38. The simplest library batch call, eight articles at once, also missed it: 4.48 to 5.48 articles/second, median 5.45. No production batching was added.
+The 30 articles/second gate passes with the user-approved replay profile: 3 CPUs and 3 concurrent single-article embeddings. Three trials reached 43.00 to 43.40 articles/second, median 43.16, with about 217 MiB anonymous memory and zero errors. The portable 0.5 CPU, single-inference defaults miss the gate. The final driver verification reached 6.90 to 7.35 articles/second, with a median of 7.32. The initial three single-article trials reached 6.29 to 6.49, median 6.38. The simplest library batch call, eight articles at once, also missed it: 4.48 to 5.48 articles/second, median 5.45. No production batching was added.
 
 Run `uv run --offline --no-sync python -m scripts.bench_embeddings` after `make setup` and `docker compose build worker`. Add `--batch-size 8` for the batch experiment. [Raw results](benchmarks/004-embeddings.json) record every run.
 
@@ -12,7 +12,9 @@ Both sides use the pinned MiniLM model through FastEmbed, one inference thread, 
 
 The limiter is the CPU quota. `cpu.max` is `50000 100000`, and each trial consumes almost exactly 0.5 CPU-seconds per elapsed second, with sustained quota throttling. Anonymous memory is about 204 MiB for single articles and 307 MiB for batches. This measures embedding in isolation. The stack check below measures the resident model alongside ingestion. The host is arm64 with 12 logical CPUs available to Docker and load averages near 2. Trials ran consecutively by side, so these results establish that neither meets the gate, rather than a precise batch speed comparison.
 
-Recommendation: keep ordinary per-article jobs and measure the existing concurrency setting at three embeddings with a 3 CPU quota, subject to approval. This adds no batching coordinator and stays below half the machine's cores. Alternatively, keep the current caps and accept a longer replay. No cap or target has been changed.
+The user approved the 3 CPU/3 inference measurement after the smaller profile missed. Reproduce it with `NEWS_WORKER_CPUS=3 NEWS_EMBED_CONCURRENCY=3 uv run --offline --no-sync python -m scripts.bench_embeddings`. Each trial embedded 120 articles in 2.76 to 2.79 seconds. CPU use was about 2.39 cores, with no quota throttling. The quota no longer throttles the model. The driver runs groups of three one-thread calls and waits for each group; it does not measure continuous full-pipeline scheduling. The machine was otherwise lightly loaded. It establishes capacity for the proposed replay profile, not full-pipeline throughput.
+
+Keep ordinary per-article jobs. The existing settings meet the gate without a batching coordinator. Defaults stay at 0.5 CPU and one inference for portability; use the measured profile for the replay on this 12-core Docker host. Three CPUs are below its six-core worker budget. Other hosts must stay within half their available cores. No target or memory budget changed.
 
 ## Step 4: recovery and stack checks
 
@@ -21,6 +23,8 @@ Measured on 2026-12-06. `uv run --offline --no-sync python -m scripts.replay_ind
 `uv run --offline --no-sync python scripts/check_stack.py --runs 1` checked the same image under its 0.5 CPU and 512 MiB caps. Each of two [stack runs](benchmarks/004-stack.json) covered three cases: normal ingestion and both shutdown modes. The second verified the final image and verifier fixes. The worker's sampled peak anonymous memory was 363,044,864 bytes, about 346 MiB; Postgres used about 44 MiB and Grafana about 340 MiB. The final confirmation sampled about 344 MiB for the worker and 596 MiB for Grafana. All stayed within their budgets. Articles and completed indexing-job payloads survived Postgres restart; an existing trace survived LGTM restart.
 
 The stack used a disposable fixture database so existing hashes and stored data were preserved. One earlier attempt ran the two checks together; the stack's intentional Postgres restart interrupted the host replay. The recorded replay was rerun after the stack check completed. These small-corpus checks establish restart correctness and sampled resource use, not the final 100k-article targets. Integration tests separately cover a 260-article interrupted rebuild, ranked retrieval, producer links, indexing metrics and exporter failure.
+
+The approved 3 CPU/3 inference profile also passed a [three-case stack check](benchmarks/004-three-stack.json). Its sampled worker peak was 409,403,392 bytes, about 390 MiB, under 512 MiB. Postgres and Grafana stayed under their existing caps. Data, job payloads and an existing trace survived the service restarts. A further [six recovery cases](benchmarks/004-three-recovery.json) checked both indexing checkpoints with three concurrent embeddings; all preserved 16 vectors and identical reruns.
 
 ## Step 3 PR 2: restart correctness on saved responses
 

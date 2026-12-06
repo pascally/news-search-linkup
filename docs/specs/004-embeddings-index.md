@@ -53,7 +53,7 @@ Pin packages, Postgres 18 and model assets. `make setup` prepares assets include
 
 With the worker stopped, `news index rebuild` clears embeddings and metadata, then queues one job per article in bounded pages. Preserve articles, word search and job history. Interrupted rebuilds are safe to rerun without refetching.
 
-Commit a single-article benchmark under the worker's CPU, thread and memory limits. Run three times, allowing about 15 minutes including setup. Record throughput, spread and container anonymous memory in `docs/benchmarks.md`. Below 30 articles a second, propose the simplest batching for approval. Keep existing caps and targets.
+Commit a single-article benchmark under the worker's CPU, thread and memory limits. Run three times, allowing about 15 minutes including setup. Record throughput, spread and container anonymous memory in `docs/benchmarks.md`. Below 30 articles a second, propose the simplest batching for approval. Keep the memory budget and targets. The user approved measuring 3 CPUs and 3 concurrent single-article embeddings after the 0.5 CPU profile missed; it met the gate without batching. Retain portable defaults and document the measured replay profile.
 
 ## Out of scope
 

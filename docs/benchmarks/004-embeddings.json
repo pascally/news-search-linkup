@@ -108,5 +108,43 @@
     "gate_passed": false,
     "cpu_max": "50000 100000",
     "memory_max": "536870912"
+  },
+  "approved_three_cpu": {
+    "batch_size": 1,
+    "concurrency": 3,
+    "threads": 1,
+    "errors": 0,
+    "runs": [
+      {
+        "articles": 120,
+        "seconds": 2.7648895849997643,
+        "articles_per_second": 43.40137148732116,
+        "cpu_seconds": 6.632839,
+        "throttled_seconds": 0.0,
+        "anon_bytes": 226439168
+      },
+      {
+        "articles": 120,
+        "seconds": 2.7805210840001564,
+        "articles_per_second": 43.15737819450869,
+        "cpu_seconds": 6.636256,
+        "throttled_seconds": 0.0,
+        "anon_bytes": 226885632
+      },
+      {
+        "articles": 120,
+        "seconds": 2.7906297509998694,
+        "articles_per_second": 43.00104661215074,
+        "cpu_seconds": 6.676308,
+        "throttled_seconds": 0.0,
+        "anon_bytes": 227045376
+      }
+    ],
+    "median_articles_per_second": 43.15737819450869,
+    "min_articles_per_second": 43.00104661215074,
+    "max_articles_per_second": 43.40137148732116,
+    "gate_passed": true,
+    "cpu_max": "300000 100000",
+    "memory_max": "536870912"
   }
 }

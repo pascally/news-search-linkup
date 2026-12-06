@@ -36,3 +36,22 @@ def test_model_truncates_long_inputs_and_does_not_download(embedder: Embedder) -
     first = asyncio.run(embedder.embed((prefix + "ocean",)))
     second = asyncio.run(embedder.embed((prefix + "election",)))
     assert first == second
+
+
+def test_shared_model_keeps_parallel_articles_separate() -> None:
+    concurrent = build_embedder(concurrency=3)
+    texts = (
+        "A spacecraft explores Jupiter.",
+        "A court decides a tax appeal.",
+        "An ocean storm reaches the coast.",
+    )
+
+    async def scenario() -> None:
+        expected = [await concurrent.embed((text,)) for text in texts]
+        actual = await asyncio.gather(
+            *(concurrent.embed((texts[index % 3],)) for index in range(9))
+        )
+        for index, result in enumerate(actual):
+            assert result[0] == pytest.approx(expected[index % 3][0], abs=1e-5)
+
+    asyncio.run(scenario())

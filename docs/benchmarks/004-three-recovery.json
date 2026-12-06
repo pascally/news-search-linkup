@@ -1,0 +1,88 @@
+{
+  "cases": [
+    {
+      "mode": "baseline",
+      "stage": "index-before",
+      "articles": 16,
+      "fetch_jobs": 16,
+      "index_jobs": 16,
+      "vectors": 16,
+      "rerun_identical": true,
+      "committed_before_ack": 0,
+      "recovery_seconds": null,
+      "drain_seconds": 2.1126928329467773,
+      "trace_id": "559ec8ec75a5d173bf06d11c485d404c",
+      "run": 1
+    },
+    {
+      "mode": "crash",
+      "stage": "index-before",
+      "articles": 16,
+      "fetch_jobs": 16,
+      "index_jobs": 16,
+      "vectors": 16,
+      "rerun_identical": true,
+      "committed_before_ack": 13,
+      "recovery_seconds": 1.676397708011791,
+      "drain_seconds": 1.2831950000254437,
+      "trace_id": "5f672dca966ba75966f3944d4c711d3e",
+      "run": 1
+    },
+    {
+      "mode": "graceful",
+      "stage": "index-before",
+      "articles": 16,
+      "fetch_jobs": 16,
+      "index_jobs": 16,
+      "vectors": 16,
+      "rerun_identical": true,
+      "committed_before_ack": 12,
+      "recovery_seconds": null,
+      "drain_seconds": 1.2673258329741657,
+      "trace_id": "dd4112dd3ee193a73b6fd0f15ff6b2ed",
+      "run": 1
+    },
+    {
+      "mode": "baseline",
+      "stage": "index-after",
+      "articles": 16,
+      "fetch_jobs": 16,
+      "index_jobs": 16,
+      "vectors": 16,
+      "rerun_identical": true,
+      "committed_before_ack": 0,
+      "recovery_seconds": null,
+      "drain_seconds": 2.111760791973211,
+      "trace_id": "30c7ca81ec6b99e50d84f1c17f530cd8",
+      "run": 2
+    },
+    {
+      "mode": "crash",
+      "stage": "index-after",
+      "articles": 16,
+      "fetch_jobs": 16,
+      "index_jobs": 16,
+      "vectors": 16,
+      "rerun_identical": true,
+      "committed_before_ack": 10,
+      "recovery_seconds": 1.680689667002298,
+      "drain_seconds": 1.2887532919412479,
+      "trace_id": "b1b800dbd8b10cb9c295fa728b5f1394",
+      "run": 2
+    },
+    {
+      "mode": "graceful",
+      "stage": "index-after",
+      "articles": 16,
+      "fetch_jobs": 16,
+      "index_jobs": 16,
+      "vectors": 16,
+      "rerun_identical": true,
+      "committed_before_ack": 12,
+      "recovery_seconds": null,
+      "drain_seconds": 1.268591291969642,
+      "trace_id": "bcb28a997ab1b381daab1a2be2e79a21",
+      "run": 2
+    }
+  ]
+}
