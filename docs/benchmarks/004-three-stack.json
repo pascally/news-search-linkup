@@ -1,0 +1,55 @@
+{
+  "anonymous_memory_peak_bytes": {
+    "worker": 409403392,
+    "postgres": 41082880,
+    "grafana": 664788992
+  },
+  "replay": {
+    "cases": [
+      {
+        "mode": "baseline",
+        "stage": "fetch",
+        "articles": 16,
+        "fetch_jobs": 16,
+        "index_jobs": 16,
+        "vectors": 16,
+        "rerun_identical": true,
+        "committed_before_ack": 0,
+        "recovery_seconds": null,
+        "drain_seconds": 2.9121214599999803,
+        "trace_id": "f5bb4663349454f478791acd261da3c1",
+        "run": 1
+      },
+      {
+        "mode": "crash",
+        "stage": "fetch",
+        "articles": 16,
+        "fetch_jobs": 16,
+        "index_jobs": 16,
+        "vectors": 16,
+        "rerun_identical": true,
+        "committed_before_ack": 8,
+        "recovery_seconds": 2.905918001000373,
+        "drain_seconds": 2.7023344179997366,
+        "trace_id": "3bc8f7f20fa3e817de3c4fde73b7fb8f",
+        "run": 1
+      },
+      {
+        "mode": "graceful",
+        "stage": "fetch",
+        "articles": 16,
+        "fetch_jobs": 16,
+        "index_jobs": 16,
+        "vectors": 16,
+        "rerun_identical": true,
+        "committed_before_ack": 8,
+        "recovery_seconds": null,
+        "drain_seconds": 2.4884107930001846,
+        "trace_id": "0daef5bfc02e11bd8d654a4065176bf8",
+        "run": 1
+      }
+    ]
+  },
+  "persistent_articles": 16,
+  "docker_cores": 12
+}

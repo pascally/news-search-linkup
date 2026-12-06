@@ -4,20 +4,16 @@ import sys
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime
+from typing import TYPE_CHECKING
 
 from opentelemetry.context import Context
-from opentelemetry.exporter.otlp.proto.http.log_exporter import OTLPLogExporter
-from opentelemetry.exporter.otlp.proto.http.metric_exporter import OTLPMetricExporter
-from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
-from opentelemetry.sdk.logs import LoggerProvider
-from opentelemetry.sdk.logs.export import BatchLogRecordProcessor
-from opentelemetry.sdk.metrics import MeterProvider
-from opentelemetry.sdk.metrics.export import PeriodicExportingMetricReader
-from opentelemetry.sdk.resources import Resource
-from opentelemetry.sdk.trace import TracerProvider
-from opentelemetry.sdk.trace.export import BatchSpanProcessor
 from opentelemetry.trace import Link, SpanKind, get_current_span
 from opentelemetry.trace.propagation.tracecontext import TraceContextTextMapPropagator
+
+if TYPE_CHECKING:
+    from opentelemetry.sdk.logs import LoggerProvider
+    from opentelemetry.sdk.metrics import MeterProvider
+    from opentelemetry.sdk.trace import TracerProvider
 
 
 class JsonFormatter(logging.Formatter):
@@ -71,6 +67,9 @@ class Telemetry:
         self.articles = meter.create_counter("news_articles")
         self.retries = meter.create_counter("news_retries")
         self.dead_letters = meter.create_counter("news_dead_letters")
+        self.freshness = meter.create_histogram(
+            "news_feed_to_searchable_seconds", unit="s"
+        )
 
     @contextmanager
     def consume(
@@ -118,6 +117,10 @@ class Telemetry:
     def article_outcome(self, outcome: str) -> None:
         self.articles.add(1, {"outcome": outcome})
 
+    def indexed(self, first_seen: datetime, now: datetime) -> None:
+        self.article_outcome("indexed")
+        self.freshness.record(max(0, (now - first_seen).total_seconds()))
+
     def failure(
         self,
         task: str,
@@ -132,7 +135,7 @@ class Telemetry:
             self.retries.add(1, {"task": task})
         else:
             self.dead_letters.add(1, {"task": task})
-            if task == "fetch":
+            if task in {"fetch", "index"}:
                 self.article_outcome("failed")
         description = task if source is None else f"{task} {source}"
         logging.getLogger("news_search.ingest").log(
@@ -155,6 +158,11 @@ class Telemetry:
 def open_telemetry(
     endpoint: str | None, *, export_seconds: float
 ) -> Iterator[Telemetry]:
+    from opentelemetry.sdk.logs import LoggerProvider
+    from opentelemetry.sdk.metrics import MeterProvider
+    from opentelemetry.sdk.resources import Resource
+    from opentelemetry.sdk.trace import TracerProvider
+
     resource = Resource.create({"service.name": "news-worker"})
     traces = TracerProvider(resource=resource)
     logs = LoggerProvider(resource=resource)
@@ -162,6 +170,17 @@ def open_telemetry(
     handler = None
     interval_millis = int(export_seconds * 1000)
     if endpoint is not None:
+        from opentelemetry.exporter.otlp.proto.http.log_exporter import OTLPLogExporter
+        from opentelemetry.exporter.otlp.proto.http.metric_exporter import (
+            OTLPMetricExporter,
+        )
+        from opentelemetry.exporter.otlp.proto.http.trace_exporter import (
+            OTLPSpanExporter,
+        )
+        from opentelemetry.sdk.logs.export import BatchLogRecordProcessor
+        from opentelemetry.sdk.metrics.export import PeriodicExportingMetricReader
+        from opentelemetry.sdk.trace.export import BatchSpanProcessor
+
         traces.add_span_processor(
             BatchSpanProcessor(
                 OTLPSpanExporter(endpoint=endpoint + "/v1/traces", timeout=1),

@@ -81,7 +81,7 @@ Trafilatura 2.4.0 reads the saved HTML bytes without fetching other resources. I
 
 The metadata URL is resolved against the final response URL. A missing or invalid HTTP or HTTPS URL falls back to that response URL. Fragments are removed and query strings are kept. Trafilatura can discard or normalize metadata before returning it; extraction uses its returned value rather than parsing the HTML again.
 
-The content hash is SHA-256 of UTF-8 text after converting CRLF and CR line endings to LF and trimming surrounding whitespace. Interior spaces are kept. The returned `Article` retains the extracted text, feed URL and original discovery time. Its fields cannot be changed.
+The content hash is SHA-256 of the title and full body, encoded together as UTF-8 JSON. Each field uses LF line endings and has surrounding whitespace trimmed. Interior spaces are kept. The returned `Article` retains the extracted text, feed URL and original discovery time. Its fields cannot be changed.
 
 Extraction runs through `asyncio.to_thread`, so the event loop remains available and the calling context follows the work. The configured concurrency must be a positive integer. Cancellation waits for a running thread to finish before releasing its slot, including when cancelled again. Cancelling queued work starts no extraction. CPU and memory capacity remain unmeasured; the default is provisional.
 
@@ -131,20 +131,21 @@ The limits answer three questions:
 
 1. **May this job start?** Gate 1 shares work between sites. Procrastinate allows eight running jobs overall and one per original hostname. Each feed can have one waiting poll.
 2. **May this request go out?** Gate 2 protects publishers. The fetcher allows two active requests per actual hostname and eight total. Spacing, `Retry-After` pauses and robots rules apply before a request starts.
-3. **Can our machine take the work?** Gate 3 bounds local resources. At most two article extractions run at once. Queue operations and storage share up to ten pooled database connections.
+3. **Can our machine take the work?** Gate 3 bounds local resources. At most two article extractions and one embedding run at once. Queue operations and storage share up to ten pooled database connections.
 
 A job slot stays occupied while its handler awaits another limit. Awaiting frees the event loop so other tasks can run. It does not release the job slot.
 
 | Limit | Default | When it is held |
 |---|---|---|
-| Procrastinate jobs | 8 | From claim through completion, including waits for HTTP, extraction and storage; poll, fetch and maintenance share these slots |
+| Procrastinate jobs | 8 | From claim through completion, including waits for HTTP, extraction and storage; poll, fetch, index and maintenance share these slots |
 | Hostname execution mutex | 1 job per original hostname | Throughout a poll or fetch job; conflicting jobs stay queued before claiming |
 | Feed queueing lock | 1 waiting poll per feed URL | While that poll waits in Postgres; it does not occupy a job slot |
 | Fetcher requests | 2 per actual hostname, 8 total | During an admitted network request through its response body; includes robots downloads and redirect hops |
 | HTTPX connections | 8 | Connections used by the shared HTTP client; independent of active job handlers |
 | Article extraction | 2 | While extraction runs in a thread; waiting jobs still occupy job slots; cancellation keeps the extraction permit until its thread finishes |
+| Article embedding | 1 | Runs in a thread, controlled by `NEWS_EMBED_CONCURRENCY`; waiting tasks keep their native job slots; cancellation keeps the permit until the thread finishes |
 | Robots work | 1 refresh per origin, 8 CPU calls | A per-origin lock prevents duplicate robots downloads; a separate semaphore bounds parsing and permission checks in threads |
-| Postgres pool | Up to 10 pooled connections | Borrowed for queue operations and storage reads or transactions; released before HTTP and extraction |
+| Postgres pool | Up to 10 pooled connections | Borrowed for queue operations and storage reads or transactions; released before HTTP, extraction and embedding |
 
 The pool maximum is `NEWS_WORKER_CONCURRENCY + 2`. The extra pooled connections are shared headroom, not reserved connections. Procrastinate's notification listener uses one additional standalone connection outside that pool.
 
@@ -213,7 +214,7 @@ Open [News ingestion](http://localhost:3000/d/news-ingestion) in Grafana. The pr
 | `NEWS_TELEMETRY_EXPORT_SECONDS` | `15` | Interval for span and log batches and metric exports. Tests use `1`. Values must be finite, at least `0.001` seconds and within the platform's thread-wait limit |
 | `NEWS_POSTGRES_MEMORY` | `1536m` | Postgres container memory cap |
 | `NEWS_WORKER_MEMORY` | `512m` | Worker and migration memory cap |
-| `NEWS_WORKER_CPUS` | `0.5` | Worker and migration CPU quota; keep it at or below half the Docker cores |
+| `NEWS_WORKER_CPUS` | `1` | Worker and migration CPU quota; keep it at or below half the Docker cores |
 | `NEWS_GRAFANA_MEMORY` | `1024m` | LGTM container memory cap |
 | `NEWS_DB_PORT` | `55432` | Host loopback port for Postgres |
 | `NEWS_GRAFANA_PORT` | `3000` | Host loopback port for Grafana |
@@ -245,3 +246,28 @@ In the pinned LGTM 0.42.0 bundle, Grafana 13.3.2 calls span links **References**
 Use default ports and `NEWS_FEED_URLS=http://fixtures:8000/feed NEWS_TELEMETRY_EXPORT_SECONDS=1 docker compose --profile fixtures up -d --wait --build`. The extra fixture service serves saved feed and page responses on the Docker network. It makes no publisher requests. Then run `make check-integration` and `make check-stack`.
 
 `make check-stack` runs three normal, three SIGKILL and three SIGTERM replays with telemetry enabled. It samples `anon` from each container's `memory.stat`, including the replay worker's children and health checks. It checks the CPU quota, memory caps, expected article URLs and hashes, indexing jobs, and article, pending-job and trace persistence after restarting Postgres and LGTM. Its JSON report defaults to the system temporary directory. These small-corpus checks do not establish throughput, freshness or final scale targets.
+
+
+## Word and meaning indexes
+
+Step 4 consumes the existing index queue with plain Procrastinate tasks. Postgres keeps the generated word index current on article writes. Each index task embeds the title followed by the body using the pinned MiniLM model. It retains at most 256 tokens and stores 384 numbers. Word and cosine-vector reads return separate ranked lists; the search API arrives in step 5.
+
+Known limitation: the vector covers only the title and opening text that fit within 256 tokens. Meaning search can miss details later in an article. Word search covers the full article, but it does not guarantee a match for a paraphrase. This is accepted for the POC. Search quality has not yet been measured. Step 7 records a model with a longer input window or splitting articles into passages as possible improvements.
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `NEWS_MODEL_DIR` | `models/minilm` | Host model assets; the image includes this directory under `/app` |
+| `NEWS_EMBED_THREADS` | `1` | ONNX Runtime CPU threads per model |
+| `NEWS_EMBED_CONCURRENCY` | `1` | Concurrent inference calls sharing that model |
+
+`make setup` downloads model files from one pinned revision and verifies their SHA-256 checksums. Docker builds prepare the same files. Inference uses only those local assets; runtime never downloads a model. `news doctor` checks assets and stored model/dimension compatibility without loading the model. Restore missing or changed files with `make setup`; rebuild an image to restore its baked assets.
+
+The schema adds a word-search column that Postgres computes from the title and text, GIN and HNSW indexes, and nullable embedding metadata to `articles`. The content hash covers the title and full body. A changed hash clears the embedding and queues a replacement in the article transaction. Stale jobs skip work. Current embeddings skip inference, including after a crash between vector commit and native acknowledgement.
+
+To rebuild, stop the worker, then run `docker compose run --rm --no-deps worker index rebuild`, and start the worker again. The command keeps articles, word search, discovery times and job history. It clears embeddings and queues one job per stored article in bounded pages. An interruption can leave some jobs queued; rerun the command before restarting the worker. Duplicate jobs are safe. A model change needs this rebuild. A dimension change also needs a schema migration.
+
+Run `uv run --offline --no-sync python -m scripts.replay_indexing --verify-restart` for saved-response checks before vector writes and before acknowledgement. It uses disposable local databases, with three repetitions of normal, SIGKILL and SIGTERM for each checkpoint. The existing ingestion replay also waits for completed embeddings. Neither calls publishers.
+
+Grafana now includes indexed article outcomes and feed-to-searchable delay, measured from stored `first_seen_at`. Each index attempt gets a separate trace linked to its queued producer context and carries the native job ID and attempt. `embed` and `index` spans name its two stages. Exporter outages can lose telemetry but do not prevent writes or job completion.
+
+The [embedding benchmark](benchmarks.md#step-4-embedding-capacity-gate) reached 43.0 to 43.4 articles a second with the approved replay profile, without batching. Use `NEWS_WORKER_CPUS=3 NEWS_EMBED_CONCURRENCY=3` for both Compose and the benchmark on the measured 12-core host. The 512 MiB cap stays unchanged. The worker must stay at or below half the Docker cores, so that profile needs at least six cores available. Defaults are one CPU and one inference. CI uses these same defaults without a CPU override. This establishes embedding capacity, not the final end-to-end targets.

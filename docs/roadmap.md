@@ -29,8 +29,8 @@ One section per step. My prompt names the step; this file holds the detail, and 
 ## 4. Embeddings and index
 
 - **Goal:** articles become searchable by their words and by their meaning.
-- **Done when:** an index consumer, fed by its own queue, embeds new articles in batches and indexes them; it writes the index and marks its jobs done in one transaction. The index rebuilds from storage without refetching. Startup refuses a vector model or dimension that does not match the index.
-- **Notes:** propose a packaged embedder (for example fastembed) against hand-written ONNX loading. Measure embedding throughput once: it sets the ingestion ceiling. Indexing jobs carry the expected content hash; check it against the current article before committing index writes.
+- **Done when:** Postgres keeps word search current with a generated `tsvector` and GIN index. Plain Procrastinate tasks commit hash-checked vectors before acknowledgement, survive crashes and rebuild from storage without refetching. Startup rejects a model or dimension mismatch.
+- **Notes:** [Accepted spec 004](specs/004-embeddings-index.md) uses approved FastEmbed and pgvector in one PR. Benchmark single-article embedding under the existing CPU cap; propose batching only if it cannot reach 30 articles a second. The embedder contract still accepts a batch, with one article passed per task.
 
 ## 5. Search API
 
@@ -62,4 +62,5 @@ One section per step. My prompt names the step; this file holds the detail, and 
   - `ponytail-audit` findings are listed with the lines each fix would save; fixes need my approval.
   - Review the duplicate URL validation in `process/canonical_url.py` and `collect/rss.py`. Share one helper in this pass, as requested in PR #3.
   - Revisit 100% tracing using step 6's measurements of telemetry overhead and retained data. The POC keeps every trace; sampling is deferred until measurements justify it.
+  - Document the 256-token embedding limit and the risk of missing later details. Possible improvements are a model with a longer input window or one vector per passage.
   - `docs/retrospective.md` says what I would simplify, and which rule would have prevented it.

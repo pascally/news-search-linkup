@@ -5,10 +5,12 @@ description = "News search engine"
 requires-python = ">=3.14,<3.15"
 dependencies = [
     "alembic==1.20.1",
+    "fastembed==0.9.1",
     "feedparser==6.0.14",
     "httpx==0.29.0",
     "opentelemetry-exporter-otlp-proto-http==1.46.1",
     "opentelemetry-sdk==1.46.1",
+    "pgvector==0.4.2",
     "procrastinate[alembic]==3.12.0",
     "protego==0.7.0",
     "psycopg[binary,pool]==3.3.9",
@@ -45,3 +47,4 @@ select = ["ASYNC", "B", "E4", "E7", "E9", "F", "I", "RUF", "S", "SIM", "UP"]
 [tool.mypy]
 strict = true
 python_version = "3.14"
+mypy_path = "stubs"

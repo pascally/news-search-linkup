@@ -37,6 +37,9 @@ def job_source(job: Job) -> str | None:
         value = job.task_kwargs.get(key)
         if isinstance(value, str):
             return value
+    article_id = job.task_kwargs.get("article_id")
+    if isinstance(article_id, int):
+        return f"article:{article_id}"
     return None
 
 
@@ -155,7 +158,7 @@ async def recover_jobs(
         seconds_since_heartbeat=stalled_seconds
     )
     for job in stalled:
-        if job.queue not in {"poll", "fetch", "maintenance"}:
+        if job.queue not in {"poll", "fetch", "index", "maintenance"}:
             continue
         source = job_source(job)
         attempt = job_attempt(job)

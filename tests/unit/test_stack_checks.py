@@ -43,17 +43,20 @@ def test_stack_check_rejects_unlimited_or_excessive_worker_cpu(
     ("remove_fails", "creation_fails", "exit_code"),
     [(False, False, 0), (True, False, 0), (False, True, 0), (False, False, 1)],
 )
+@pytest.mark.parametrize("index_pending", [False, True])
 def test_replay_exit_during_sampling_is_safe_and_cleanup_always_restarts_worker(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
     remove_fails: bool,
     creation_fails: bool,
     exit_code: int,
+    index_pending: bool,
 ) -> None:
     calls: list[tuple[str, ...]] = []
     requests: list[str] = []
     replay_name = ""
     replay_inspections = 0
+    index_reads = 0
     output = tmp_path / "report.json"
     manifest = json.loads(
         (Path(__file__).parents[1] / "fixtures/replay/expected.json").read_text()
@@ -134,13 +137,17 @@ def test_replay_exit_during_sampling_is_safe_and_cleanup_always_restarts_worker(
 
     monkeypatch.setattr(check_stack, "docker", docker)
     monkeypatch.setattr(check_stack, "snapshot", lambda: expected)
-    monkeypatch.setattr(
-        check_stack,
-        "index_snapshot",
-        lambda: [
+
+    def indexes() -> list[tuple[object, ...]]:
+        nonlocal index_reads
+        index_reads += 1
+        if index_pending and index_reads == 1:
+            return []
+        return [
             (*row[:2], "00-" + "b" * 32 + "-" + "b" * 16 + "-01") for row in expected
-        ],
-    )
+        ]
+
+    monkeypatch.setattr(check_stack, "index_snapshot", indexes)
     monkeypatch.setattr(httpx, "AsyncClient", client)
     monkeypatch.setattr(
         "sys.argv", ["check_stack.py", "--runs", "1", "--output", str(output)]

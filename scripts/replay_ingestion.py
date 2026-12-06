@@ -26,7 +26,6 @@ from news_search.config import load_config
 from news_search.storage.migrate import migrate, options
 from news_search.wiring.admin import open_admin
 from news_search.wiring.doctor import setup_logging
-from news_search.wiring.worker import open_worker
 
 SCRIPT = Path(__file__).resolve()
 FIXTURES = SCRIPT.parents[1] / "tests/fixtures"
@@ -54,9 +53,12 @@ def query(
 
 
 async def worker(
-    database: str, mode: str, checkpoint: Path, manifest: Manifest
+    database: str, mode: str, checkpoint: Path, manifest: Manifest, stage: str
 ) -> None:
+    from news_search.wiring.worker import open_worker
+
     original_client = httpx.AsyncClient
+    paused = False
 
     def respond(request: httpx.Request) -> httpx.Response:
         if request.url.path == "/robots.txt":
@@ -82,12 +84,9 @@ async def worker(
         context: JobContext,
         running_worker: Worker,
     ) -> object:
-        result = await call_next()
-        if (
-            mode != "normal"
-            and context.job.task_name == "fetch"
-            and query(database, "SELECT count(*) FROM articles") == [(8,)]
-        ):
+        async def pause() -> None:
+            nonlocal paused
+            paused = True
             await asyncio.to_thread(publish_checkpoint, checkpoint, context.job.id)
             if mode == "crash":
                 await asyncio.Event().wait()
@@ -96,6 +95,44 @@ async def worker(
                     if checkpoint.with_suffix(".release").exists():
                         break
                     await asyncio.sleep(0.01)
+
+        if (
+            mode != "normal"
+            and not paused
+            and stage == "index-before"
+            and context.job.task_name == "index"
+            and cast(
+                int,
+                query(
+                    database,
+                    "SELECT count(*) FROM articles WHERE embedding IS NOT NULL",
+                )[0][0],
+            )
+            >= 8
+        ):
+            await pause()
+        result = await call_next()
+        if (
+            mode != "normal"
+            and not paused
+            and (
+                (
+                    stage == "fetch"
+                    and context.job.task_name == "fetch"
+                    and query(database, "SELECT count(*) FROM articles") == [(8,)]
+                )
+                or (
+                    stage == "index-after"
+                    and context.job.task_name == "index"
+                    and query(
+                        database,
+                        "SELECT count(*) FROM articles WHERE embedding IS NOT NULL",
+                    )
+                    >= [(8,)]
+                )
+            )
+        ):
+            await pause()
         return result
 
     config = replace(
@@ -128,7 +165,7 @@ async def wait_for(
 
 
 async def replay(
-    database: str, mode: str, directory: Path, manifest: Manifest
+    database: str, mode: str, directory: Path, manifest: Manifest, stage: str = "fetch"
 ) -> dict[str, str | int | float | bool | None]:
     checkpoint = directory / "checkpoint"
     log_path = directory / "worker.log"
@@ -144,6 +181,8 @@ async def replay(
             pause_mode,
             "--checkpoint",
             str(checkpoint),
+            "--stage",
+            stage,
             env=environment,
             stdout=logfile,
             stderr=asyncio.subprocess.STDOUT,
@@ -166,6 +205,16 @@ async def replay(
             committed_before_ack = cast(
                 int, query(database, "SELECT count(*) FROM articles")[0][0]
             )
+            if stage != "fetch":
+                vector_state = query(
+                    database,
+                    "SELECT a.embedding IS NOT NULL FROM articles a JOIN procrastinate_jobs j ON a.id = (j.args->>'article_id')::bigint WHERE j.id = %s",
+                    (job_id,),
+                )
+                if vector_state != [(stage == "index-after",)]:
+                    raise RuntimeError(
+                        "Index checkpoint was on the wrong side of commit"
+                    )
             interrupted = monotonic()
             if mode == "crash":
                 child.kill()
@@ -204,9 +253,9 @@ async def replay(
             lambda: (
                 query(
                     database,
-                    "SELECT count(*) FROM procrastinate_jobs WHERE queue_name = 'fetch' AND status = 'succeeded'",
+                    "SELECT count(*) FROM procrastinate_jobs WHERE queue_name IN ('fetch', 'index') AND status = 'succeeded'",
                 )
-                == [(len(manifest["urls"]),)]
+                == [(2 * len(manifest["urls"]),)]
             ),
             child,
         )
@@ -220,10 +269,19 @@ async def replay(
             raise RuntimeError("Stored articles do not match the saved corpus")
         index_jobs = query(
             database,
-            "SELECT a.canonical_url, j.args->>'content_hash' FROM procrastinate_jobs j JOIN articles a ON a.id = (j.args->>'article_id')::bigint WHERE j.queue_name = 'index' AND j.status = 'todo' ORDER BY a.canonical_url",
+            "SELECT a.canonical_url, j.args->>'content_hash' FROM procrastinate_jobs j JOIN articles a ON a.id = (j.args->>'article_id')::bigint WHERE j.queue_name = 'index' AND j.status = 'succeeded' ORDER BY a.canonical_url",
         )
         if index_jobs != expected:
-            raise RuntimeError("Pending indexing jobs are missing or duplicated")
+            raise RuntimeError("Completed indexing jobs are missing or duplicated")
+        vectors = query(
+            database,
+            "SELECT canonical_url, embedding::text, embedding_model, embedding_dimension FROM articles ORDER BY canonical_url",
+        )
+        if len(vectors) != len(expected) or any(
+            row[1] is None or row[2:] != ("sentence-transformers/all-MiniLM-L6-v2", 384)
+            for row in vectors
+        ):
+            raise RuntimeError("Current embeddings are missing or use another model")
         async with open_admin(replace(load_config({}), database_url=database)) as app:
             replay_job = await app.configure_task(
                 "poll", queue="poll", lock="replay.test", lock_mode="mutex"
@@ -249,6 +307,14 @@ async def replay(
             raise RuntimeError(
                 "Rerunning saved inputs changed articles or indexing jobs"
             )
+        if (
+            query(
+                database,
+                "SELECT canonical_url, embedding::text, embedding_model, embedding_dimension FROM articles ORDER BY canonical_url",
+            )
+            != vectors
+        ):
+            raise RuntimeError("Rerun changed committed embeddings")
         fetch_count = cast(
             int,
             query(
@@ -271,9 +337,11 @@ async def replay(
         )
         return {
             "mode": mode,
+            "stage": stage,
             "articles": len(before),
             "fetch_jobs": fetch_count,
             "index_jobs": len(index_jobs),
+            "vectors": len(vectors),
             "rerun_identical": True,
             "committed_before_ack": committed_before_ack,
             "recovery_seconds": recovery_seconds,
@@ -295,7 +363,7 @@ async def replay(
         logfile.close()
 
 
-async def main() -> None:
+async def main(*, indexing: bool = False) -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--verify-restart", action="store_true")
     parser.add_argument("--runs", type=int, default=3)
@@ -303,6 +371,12 @@ async def main() -> None:
         "--output", type=Path, default=Path(gettempdir()) / "news-search-replay.json"
     )
     parser.add_argument("--worker", action="store_true", help=argparse.SUPPRESS)
+    parser.add_argument(
+        "--stage",
+        choices=["fetch", "index-before", "index-after"],
+        default="fetch",
+        help=argparse.SUPPRESS,
+    )
     parser.add_argument(
         "--mode",
         choices=["normal", "baseline", "crash", "graceful"],
@@ -316,7 +390,11 @@ async def main() -> None:
     )
     if args.worker:
         await worker(
-            os.environ["NEWS_REPLAY_DATABASE"], args.mode, args.checkpoint, manifest
+            os.environ["NEWS_REPLAY_DATABASE"],
+            args.mode,
+            args.checkpoint,
+            manifest,
+            args.stage,
         )
         return
     if args.runs < 1:
@@ -325,7 +403,8 @@ async def main() -> None:
     admin = os.environ.get(
         "NEWS_TEST_DATABASE_URL", "postgresql://news:news@localhost:55432/news"
     )
-    for repetition in range(args.runs):
+    for repetition in range(args.runs * (2 if indexing else 1)):
+        stage = ("index-before", "index-after")[repetition % 2] if indexing else "fetch"
         for mode in (
             ["baseline", "crash", "graceful"] if args.verify_restart else ["baseline"]
         ):
@@ -338,7 +417,9 @@ async def main() -> None:
                     database = make_conninfo(admin, dbname=name)
                     migrate(database)
                     with TemporaryDirectory() as directory:
-                        case = await replay(database, mode, Path(directory), manifest)
+                        case = await replay(
+                            database, mode, Path(directory), manifest, stage
+                        )
                         cases.append({**case, "run": repetition + 1})
                 finally:
                     connection.execute(

@@ -1,0 +1,110 @@
+{
+  "anonymous_memory_peak_bytes": {
+    "worker": 363044864,
+    "postgres": 46628864,
+    "grafana": 356581376
+  },
+  "replay": {
+    "cases": [
+      {
+        "mode": "baseline",
+        "stage": "fetch",
+        "articles": 16,
+        "fetch_jobs": 16,
+        "index_jobs": 16,
+        "vectors": 16,
+        "rerun_identical": true,
+        "committed_before_ack": 0,
+        "recovery_seconds": null,
+        "drain_seconds": 7.66749833699987,
+        "trace_id": "414f27669dd216f2e8614bf1304320db",
+        "run": 1
+      },
+      {
+        "mode": "crash",
+        "stage": "fetch",
+        "articles": 16,
+        "fetch_jobs": 16,
+        "index_jobs": 16,
+        "vectors": 16,
+        "rerun_identical": true,
+        "committed_before_ack": 8,
+        "recovery_seconds": 4.7051308770001015,
+        "drain_seconds": 6.371454377999953,
+        "trace_id": "2db6687ed8e4316327a04e6bd3ecd616",
+        "run": 1
+      },
+      {
+        "mode": "graceful",
+        "stage": "fetch",
+        "articles": 16,
+        "fetch_jobs": 16,
+        "index_jobs": 16,
+        "vectors": 16,
+        "rerun_identical": true,
+        "committed_before_ack": 8,
+        "recovery_seconds": null,
+        "drain_seconds": 6.313303545000053,
+        "trace_id": "3092a04d25cded379106871e6906610f",
+        "run": 1
+      }
+    ]
+  },
+  "persistent_articles": 16,
+  "docker_cores": 12,
+  "verification": {
+    "anonymous_memory_peak_bytes": {
+      "worker": 360570880,
+      "postgres": 29097984,
+      "grafana": 624685056
+    },
+    "replay": {
+      "cases": [
+        {
+          "mode": "baseline",
+          "stage": "fetch",
+          "articles": 16,
+          "fetch_jobs": 16,
+          "index_jobs": 16,
+          "vectors": 16,
+          "rerun_identical": true,
+          "committed_before_ack": 0,
+          "recovery_seconds": null,
+          "drain_seconds": 7.270653961999869,
+          "trace_id": "6056e76eb220126248f891a757eea865",
+          "run": 1
+        },
+        {
+          "mode": "crash",
+          "stage": "fetch",
+          "articles": 16,
+          "fetch_jobs": 16,
+          "index_jobs": 16,
+          "vectors": 16,
+          "rerun_identical": true,
+          "committed_before_ack": 8,
+          "recovery_seconds": 4.761673585000153,
+          "drain_seconds": 5.873695002999739,
+          "trace_id": "5f8308bc00403207ef379eea09b675f4",
+          "run": 1
+        },
+        {
+          "mode": "graceful",
+          "stage": "fetch",
+          "articles": 16,
+          "fetch_jobs": 16,
+          "index_jobs": 16,
+          "vectors": 16,
+          "rerun_identical": true,
+          "committed_before_ack": 8,
+          "recovery_seconds": null,
+          "drain_seconds": 5.668962335999822,
+          "trace_id": "1648aa8e2e705611add18f966658a3ce",
+          "run": 1
+        }
+      ]
+    },
+    "persistent_articles": 16,
+    "docker_cores": 12
+  }
+}

@@ -1,0 +1,150 @@
+{
+  "single": {
+    "batch_size": 1,
+    "errors": 0,
+    "runs": [
+      {
+        "articles": 120,
+        "seconds": 18.502416092000004,
+        "articles_per_second": 6.485639464776986,
+        "cpu_seconds": 9.25174,
+        "throttled_seconds": 15.850016,
+        "anon_bytes": 213876736
+      },
+      {
+        "articles": 120,
+        "seconds": 18.811698342,
+        "articles_per_second": 6.379009370572438,
+        "cpu_seconds": 9.41103,
+        "throttled_seconds": 16.200746,
+        "anon_bytes": 213876736
+      },
+      {
+        "articles": 120,
+        "seconds": 19.08041800999999,
+        "articles_per_second": 6.289170391188933,
+        "cpu_seconds": 9.533857,
+        "throttled_seconds": 16.527135,
+        "anon_bytes": 213876736
+      }
+    ],
+    "median_articles_per_second": 6.379009370572438,
+    "min_articles_per_second": 6.289170391188933,
+    "max_articles_per_second": 6.485639464776986,
+    "gate_passed": false,
+    "cpu_max": "50000 100000",
+    "memory_max": "536870912"
+  },
+  "batch8": {
+    "batch_size": 8,
+    "errors": 0,
+    "runs": [
+      {
+        "articles": 120,
+        "seconds": 21.897200218000023,
+        "articles_per_second": 5.480152659030679,
+        "cpu_seconds": 10.955076,
+        "throttled_seconds": 17.999344,
+        "anon_bytes": 321949696
+      },
+      {
+        "articles": 120,
+        "seconds": 26.809598386999994,
+        "articles_per_second": 4.476008863235644,
+        "cpu_seconds": 13.404167,
+        "throttled_seconds": 27.260843,
+        "anon_bytes": 322125824
+      },
+      {
+        "articles": 120,
+        "seconds": 22.009798509999996,
+        "articles_per_second": 5.452117153434133,
+        "cpu_seconds": 11.01009,
+        "throttled_seconds": 17.783155,
+        "anon_bytes": 322125824
+      }
+    ],
+    "median_articles_per_second": 5.452117153434133,
+    "min_articles_per_second": 4.476008863235644,
+    "max_articles_per_second": 5.480152659030679,
+    "gate_passed": false,
+    "cpu_max": "50000 100000",
+    "memory_max": "536870912"
+  },
+  "final_single": {
+    "batch_size": 1,
+    "concurrency": 1,
+    "threads": 1,
+    "errors": 0,
+    "runs": [
+      {
+        "articles": 120,
+        "seconds": 16.324121382000158,
+        "articles_per_second": 7.351084765414595,
+        "cpu_seconds": 8.172269,
+        "throttled_seconds": 15.494383,
+        "anon_bytes": 210477056
+      },
+      {
+        "articles": 120,
+        "seconds": 16.39927079800009,
+        "articles_per_second": 7.317398528148834,
+        "cpu_seconds": 8.19893,
+        "throttled_seconds": 14.692973,
+        "anon_bytes": 210509824
+      },
+      {
+        "articles": 120,
+        "seconds": 17.38671929899965,
+        "articles_per_second": 6.9018195978412225,
+        "cpu_seconds": 8.678577,
+        "throttled_seconds": 16.270272,
+        "anon_bytes": 210546688
+      }
+    ],
+    "median_articles_per_second": 7.317398528148834,
+    "min_articles_per_second": 6.9018195978412225,
+    "max_articles_per_second": 7.351084765414595,
+    "gate_passed": false,
+    "cpu_max": "50000 100000",
+    "memory_max": "536870912"
+  },
+  "approved_three_cpu": {
+    "batch_size": 1,
+    "concurrency": 3,
+    "threads": 1,
+    "errors": 0,
+    "runs": [
+      {
+        "articles": 120,
+        "seconds": 2.7648895849997643,
+        "articles_per_second": 43.40137148732116,
+        "cpu_seconds": 6.632839,
+        "throttled_seconds": 0.0,
+        "anon_bytes": 226439168
+      },
+      {
+        "articles": 120,
+        "seconds": 2.7805210840001564,
+        "articles_per_second": 43.15737819450869,
+        "cpu_seconds": 6.636256,
+        "throttled_seconds": 0.0,
+        "anon_bytes": 226885632
+      },
+      {
+        "articles": 120,
+        "seconds": 2.7906297509998694,
+        "articles_per_second": 43.00104661215074,
+        "cpu_seconds": 6.676308,
+        "throttled_seconds": 0.0,
+        "anon_bytes": 227045376
+      }
+    ],
+    "median_articles_per_second": 43.15737819450869,
+    "min_articles_per_second": 43.00104661215074,
+    "max_articles_per_second": 43.40137148732116,
+    "gate_passed": true,
+    "cpu_max": "300000 100000",
+    "memory_max": "536870912"
+  }
+}

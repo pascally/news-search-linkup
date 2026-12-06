@@ -1,6 +1,8 @@
 from dataclasses import dataclass
 from datetime import datetime
 
+Vector = tuple[float, ...]
+
 
 @dataclass(frozen=True)
 class FeedItem:
@@ -40,6 +42,17 @@ class Article:
     content_hash: str
     feed_url: str
     first_seen_at: datetime
+
+
+@dataclass(frozen=True)
+class IndexArticle:
+    id: int
+    title: str | None
+    text: str
+    content_hash: str
+    canonical_url: str
+    first_seen_at: datetime
+    has_embedding: bool
 
 
 @dataclass(frozen=True)

@@ -9,6 +9,7 @@ setup:
 		printf '%s\n' '$(UV_HELP)' >&2; exit 1; \
 	fi
 	$(UV) sync --locked --managed-python
+	$(RUN) python scripts/prepare_model.py
 
 check:
 	$(RUN) ruff format --check .

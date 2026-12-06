@@ -1,3 +1,4 @@
+import asyncio
 import logging
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
@@ -10,11 +11,14 @@ from procrastinate.worker import Worker
 
 from news_search.collect.rss import RssSource
 from news_search.config import Config
+from news_search.pipelines.indexing import Indexing
 from news_search.pipelines.ingest import Ingest
 from news_search.storage.articles import Store
 from news_search.storage.migrate import options, require_schema
 from news_search.storage.queue import Queue, feed_item
 from news_search.telemetry import Telemetry, open_telemetry
+from news_search.wiring.database import configure_connection
+from news_search.wiring.embedding import build_embedder, build_index
 from news_search.wiring.ingest import build_extractor, open_fetcher
 from news_search.wiring.reliability import (
     RetryPolicy,
@@ -34,11 +38,12 @@ async def open_worker(config: Config) -> AsyncIterator[App]:
         max_size=config.worker_concurrency + 2,
         timeout=config.db_timeout_seconds,
         kwargs=options(config.db_timeout_seconds),
+        configure=configure_connection,
     )
     app = App(
         connector=connector,
         worker_defaults={
-            "queues": ["poll", "fetch", "maintenance"],
+            "queues": ["poll", "fetch", "index", "maintenance"],
             "concurrency": config.worker_concurrency,
             "delete_jobs": "never",
             "worker_middleware": [retain_cancelled_job],
@@ -93,6 +98,22 @@ async def _open_worker(
         ) as fetcher,
     ):
         queue = Queue(app)
+        store = Store(connector.pool, app)
+        index_store = build_index(connector.pool)
+        await index_store.require_model()
+        embedder = await asyncio.to_thread(
+            build_embedder,
+            config.model_dir,
+            threads=config.embed_threads,
+            concurrency=config.embed_concurrency,
+        )
+        indexing = Indexing(
+            store=store,
+            embedder=embedder,
+            index=index_store,
+            telemetry=telemetry,
+            utcnow=lambda: datetime.now(UTC),
+        )
         max_attempts = config.retry_attempts
         retry = RetryPolicy(
             max_attempts=max_attempts,
@@ -107,7 +128,7 @@ async def _open_worker(
             fetcher=fetcher,
             fetch_feed=fetcher.fetch_feed,
             extract=build_extractor(config.extract_concurrency, logger),
-            store=Store(connector.pool, app),
+            store=store,
             utcnow=lambda: datetime.now(UTC),
             logger=logger,
             telemetry=telemetry,
@@ -141,6 +162,12 @@ async def _open_worker(
             url: str, feed_url: str, first_seen_at: str, traceparent: str | None
         ) -> None:
             await ingest.article(feed_item(url, feed_url, first_seen_at))
+
+        @app.task(name="index", queue="index", retry=retry)
+        async def index(
+            article_id: int, content_hash: str, traceparent: str | None = None
+        ) -> None:
+            await indexing.article(article_id, content_hash)
 
         @app.periodic(cron="* * * * *", task_kwargs={"traceparent": None})
         @app.task(

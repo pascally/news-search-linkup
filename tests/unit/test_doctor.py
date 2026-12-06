@@ -1,9 +1,38 @@
 import json
 import os
 import subprocess
+import sys
 from importlib.metadata import version
 
 import pytest
+
+
+def test_doctor_can_diagnose_database_without_inference_or_exporter_libraries() -> None:
+    script = """
+import importlib.abc
+import os
+import sys
+class Unavailable(importlib.abc.MetaPathFinder):
+    def find_spec(self, fullname, path=None, target=None):
+        if fullname.split('.')[0] in {'numpy', 'fastembed', 'onnxruntime'} or fullname.startswith(('opentelemetry.sdk', 'opentelemetry.exporter')):
+            raise ImportError('Inference/exporter library is unavailable')
+sys.meta_path.insert(0, Unavailable())
+os.environ['NEWS_DATABASE_URL'] = 'postgresql://news:news@127.0.0.1:1/news'
+from news_search.cli import main
+sys.argv = ['news', 'doctor']
+raise SystemExit(main())
+"""
+    result = subprocess.run(
+        [sys.executable, "-c", script],
+        capture_output=True,
+        text=True,
+        timeout=5,
+        check=False,
+    )
+    assert result.returncode == 1
+    database = json.loads(result.stdout)["services"]["database"]
+    assert database["ok"] is False
+    assert "news migrate" in database["remedy"]
 
 
 def run_doctor(
@@ -52,6 +81,9 @@ def test_doctor_reports_loaded_configuration(level: str | None, expected: str) -
         "config": {
             "NEWS_LOG_LEVEL": expected,
             "NEWS_EXTRACT_CONCURRENCY": 2,
+            "NEWS_MODEL_DIR": "models/minilm",
+            "NEWS_EMBED_CONCURRENCY": 1,
+            "NEWS_EMBED_THREADS": 1,
             "NEWS_DATABASE_URL": "postgresql://127.0.0.1:1/news",
             "NEWS_SEARCH_DATABASE_URL": "postgresql://127.0.0.1:1/news",
             "NEWS_FEED_URLS": "",

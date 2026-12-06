@@ -2,6 +2,42 @@
 
 One section per measurement, written when a question needs a number. Each records the question, the command and committed script that ran it, the machine and versions, the number of runs and their spread, the limiting resource, and what the result does not cover.
 
+## Step 4: embedding capacity gate
+
+The 30 articles/second gate passes with the user-approved replay profile: 3 CPUs and 3 concurrent single-article embeddings. Three trials reached 43.00 to 43.40 articles/second, median 43.16, with about 217 MiB anonymous memory and zero errors. The former 0.5 CPU, single-inference defaults miss the gate. The final driver verification reached 6.90 to 7.35 articles/second, with a median of 7.32. The initial three single-article trials reached 6.29 to 6.49, median 6.38. The simplest library batch call, eight articles at once, also missed it: 4.48 to 5.48 articles/second, median 5.45. No production batching was added.
+
+Run `NEWS_WORKER_CPUS=0.5 uv run --offline --no-sync python -m scripts.bench_embeddings` after `make setup` and `docker compose build worker`. Add `--batch-size 8` for the batch experiment. [Raw results](benchmarks/004-embeddings.json) record every run.
+
+Both sides use the pinned MiniLM model through FastEmbed, one inference thread, the saved NASA and Schneier pages and Compose's 512 MiB memory limit. Each trial embeds 120 articles after warmup. Outputs are materialized and validated, with no inference errors. The initial single-article runs took 18.50, 18.81 and 19.08 seconds. After the benchmark driver was updated to honor the worker settings, three confirmation runs took 16.32, 16.40 and 17.39 seconds. Both used one thread and one concurrent embedding. These separate runs are not evidence of a speedup. Batch runs took 21.90, 26.81 and 22.01 seconds. Model download and image setup each completed within a minute; the measurement stayed within its 15-minute allowance.
+
+The limiter is the CPU quota. `cpu.max` is `50000 100000`, and each trial consumes almost exactly 0.5 CPU-seconds per elapsed second, with sustained quota throttling. Anonymous memory is about 204 MiB for single articles and 307 MiB for batches. This measures embedding in isolation. The stack check below measures the resident model alongside ingestion. The host is arm64 with 12 logical CPUs available to Docker and load averages near 2. Trials ran consecutively by side, so these results establish that neither meets the gate, rather than a precise batch speed comparison.
+
+The user approved the 3 CPU/3 inference measurement after the smaller profile missed. Reproduce it with `NEWS_WORKER_CPUS=3 NEWS_EMBED_CONCURRENCY=3 uv run --offline --no-sync python -m scripts.bench_embeddings`. Each trial embedded 120 articles in 2.76 to 2.79 seconds. CPU use was about 2.39 cores, with no quota throttling. The quota no longer throttles the model. The driver runs groups of three one-thread calls and waits for each group; it does not measure continuous full-pipeline scheduling. The machine was otherwise lightly loaded. It establishes capacity for the proposed replay profile, not full-pipeline throughput.
+
+Keep ordinary per-article jobs. The existing settings meet the gate without a batching coordinator. The user has since approved one CPU and one inference as the default. CI uses that same default without a CPU override. Use the measured 3 CPU profile for the replay on this 12-core Docker host. Three CPUs are below its six-core worker budget. Other hosts must stay within half their available cores. No target or memory budget changed.
+
+### The new one-CPU default
+
+The user approved one CPU as the worker and migration default, with no CI CPU override. Compose and `.env.example` both resolve to that setting. The default still uses one embedding thread and one concurrent call. The replay profile remains separate.
+
+Run `uv run --offline --no-sync python -m scripts.bench_embeddings` for the new default, without a CPU override. The same committed benchmark ran three 120-article trials on the rebuilt image. The [results](benchmarks/004-one-cpu.json) were 17.06, 14.17 and 14.88 articles/second, median 14.88. Each trial used about one CPU-second per elapsed second. The quota was `100000 100000`, with throttling in the last two trials. Peak sampled anonymous memory was 280,444,928 bytes, about 267 MiB, under 512 MiB. All outputs were materialized and validated, with no errors. This default still misses 30 articles/second; the approved 3 CPU replay profile remains the measured way to meet that gate.
+
+The arm64 host exposed 12 cores to Docker. Its load averages were 8.98, 6.51 and 5.63 while local checks overlapped the beginning of the run. These trials measure the new default, not a simultaneous comparison with the earlier profiles or full-pipeline throughput. Setup and the three trials completed within the five-minute estimate.
+
+## Step 4: recovery and stack checks
+
+Measured on 2026-12-06. `uv run --offline --no-sync python -m scripts.replay_indexing --verify-restart` ran three repetitions at two checkpoints, before a vector write and between its commit and native acknowledgement. Each repetition covers normal operation, SIGKILL and SIGTERM. All [18 cases](benchmarks/004-recovery.json) finished with 16 articles and 16 current embeddings. Repeated discovery preserved articles, hashes, first-seen times and embeddings. The script checks the interrupted job's actual vector state at each checkpoint. This host run was not CPU-capped; its timings make no throughput claim.
+
+`uv run --offline --no-sync python scripts/check_stack.py --runs 1` checked the same image under its 0.5 CPU and 512 MiB caps. Each of two [stack runs](benchmarks/004-stack.json) covered three cases: normal ingestion and both shutdown modes. The second verified the final image and verifier fixes. The worker's sampled peak anonymous memory was 363,044,864 bytes, about 346 MiB; Postgres used about 44 MiB and Grafana about 340 MiB. The final confirmation sampled about 344 MiB for the worker and 596 MiB for Grafana. All stayed within their budgets. Articles and completed indexing-job payloads survived Postgres restart; an existing trace survived LGTM restart.
+
+The stack used a disposable fixture database to keep the checks separate from the local development data. One earlier attempt ran the two checks together; the stack's intentional Postgres restart interrupted the host replay. The recorded replay was rerun after the stack check completed. These small-corpus checks establish restart correctness and sampled resource use, not the final 100k-article targets. Integration tests separately cover a 260-article interrupted rebuild, ranked retrieval, producer links, indexing metrics and exporter failure.
+
+The approved 3 CPU/3 inference profile also passed a [three-case stack check](benchmarks/004-three-stack.json). Its sampled worker peak was 409,403,392 bytes, about 390 MiB, under 512 MiB. Postgres and Grafana stayed under their existing caps. Data, job payloads and an existing trace survived the service restarts. A further [six recovery cases](benchmarks/004-three-recovery.json) checked both indexing checkpoints with three concurrent embeddings; all preserved 16 vectors and identical reruns.
+
+After the PR review refactors, all [18 indexing recovery cases](benchmarks/004-review-recovery.json) again preserved 16 current embeddings and identical reruns. This host correctness run preceded the stack check, so its database restarts could not interrupt it.
+
+The rebuilt image then passed all [nine default-profile stack cases](benchmarks/004-one-cpu-stack.json) at one CPU and 512 MiB, with no CPU override. Every case retained 16 vectors and identical reruns. The sampled whole-worker peak, including replay children and health probes, was 385,101,824 bytes, about 367 MiB. Postgres and Grafana also stayed within their caps. Article, job and trace persistence checks passed after service restarts. A temporary database kept these checks separate from the local development data.
+
 ## Step 3 PR 2: restart correctness on saved responses
 
 Measured on 2026-12-06. The question is whether normal ingestion, SIGKILL and SIGTERM converge to the same articles and pending indexing jobs. This checks correctness on sixteen synthetic URLs backed by a saved NASA page. It does not measure the final scale targets.

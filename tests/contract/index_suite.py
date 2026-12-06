@@ -1,0 +1,29 @@
+"""Run these promises against each index implementation using a seeded article."""
+
+from news_search.index.contract import Index
+
+
+async def check_index(index: Index, article_id: int, expected_hash: str) -> None:
+    assert await index.words("RUNNING satellite", limit=10) == (article_id,)
+    assert await index.words("missingword", limit=10) == ()
+    vector = (1.0,) + (0.0,) * 383
+    assert not await index.write(article_id, "outdated-hash", vector)
+    assert await index.write(article_id, expected_hash, vector)
+    assert not await index.write(article_id, expected_hash, vector)
+    assert await index.nearest(vector, limit=1) == (article_id,)
+
+
+async def check_ranked_lists(
+    index: Index, ids: tuple[int, int, int], expected_hash: str
+) -> None:
+    vectors = (
+        (1.0, 0.0) + (0.0,) * 382,
+        (0.8, 0.6) + (0.0,) * 382,
+        (0.0, 1.0) + (0.0,) * 382,
+    )
+    for article_id, vector in zip(ids, vectors, strict=True):
+        assert await index.write(article_id, expected_hash, vector)
+    assert await index.words("weather", limit=3) == ids
+    assert await index.words("weather", limit=2) == ids[:2]
+    assert await index.nearest(vectors[0], limit=3) == ids
+    assert await index.nearest(vectors[0], limit=2) == ids[:2]

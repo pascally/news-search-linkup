@@ -10,10 +10,19 @@ ROOT = Path(__file__).resolve().parents[2] / "src/news_search"
 # Folder → news_search modules it may import. A folder absent here has no rule yet.
 ALLOWED = {
     "cli": {"cli", "config", "wiring"},
-    "collect": {"model", "collect.contract"},
+    "collect": {"model", "collect.contract", "threads"},
     "process": {"model", "process.canonical_url", "process.dedup"},
     "storage": {"model", "storage"},
-    "pipelines": {"model", "storage", "collect.contract", "telemetry"},
+    "embed": {"model", "embed.contract", "threads"},
+    "index": {"model", "index.contract"},
+    "pipelines": {
+        "model",
+        "storage",
+        "collect.contract",
+        "embed.contract",
+        "index.contract",
+        "telemetry",
+    },
     "wiring": {
         "wiring",
         "collect",
@@ -23,6 +32,9 @@ ALLOWED = {
         "storage",
         "pipelines",
         "telemetry",
+        "embed",
+        "index",
+        "threads",
     },
 }
 
@@ -85,4 +97,6 @@ def test_only_wiring_imports_source_implementations() -> None:
             assert name not in {
                 "news_search.collect.rss",
                 "news_search.collect.http_fetcher",
+                "news_search.embed.local",
+                "news_search.index.postgres",
             }, f"{source} imports {name}"

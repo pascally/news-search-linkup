@@ -1,5 +1,6 @@
 import asyncio
 import hashlib
+import json
 import logging
 import threading
 from contextvars import ContextVar
@@ -39,7 +40,13 @@ def test_wiring_adds_original_discovery_context(feed_url: str, seen: datetime) -
         title="Liftoff of NASA\u2019s Europa Clipper!",
         text=NASA_TEXT,
         canonical_url=NASA_URL,
-        content_hash=hashlib.sha256(NASA_TEXT.encode()).hexdigest(),
+        content_hash=hashlib.sha256(
+            json.dumps(
+                ["Liftoff of NASA\u2019s Europa Clipper!", NASA_TEXT],
+                ensure_ascii=False,
+                separators=(",", ":"),
+            ).encode()
+        ).hexdigest(),
         feed_url=feed_url,
         first_seen_at=seen,
     )

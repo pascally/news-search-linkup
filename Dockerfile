@@ -8,6 +8,7 @@ RUN python -m pip install --no-cache-dir uv==0.13.5 \
     && useradd --uid 10001 --create-home newsapp
 COPY scripts ./scripts
 COPY tests/fixtures ./tests/fixtures
+RUN python scripts/prepare_model.py
 USER newsapp
 ENTRYPOINT ["news"]
 CMD ["worker"]

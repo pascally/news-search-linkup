@@ -14,6 +14,7 @@ from protego import Protego
 
 from news_search.collect.contract import FetchError
 from news_search.model import FetchedFeed, FetchedPage, FetchLimits
+from news_search.threads import run_in_thread
 
 
 @dataclass
@@ -162,21 +163,6 @@ class HttpFetcher:
             url.port or (443 if url.scheme == "https" else 80),
         )
 
-    async def _cpu[T](self, call: Callable[[], T]) -> T:
-        async with self._cpu_limit:
-            work = asyncio.create_task(asyncio.to_thread(call))
-            try:
-                return await asyncio.shield(work)
-            except asyncio.CancelledError:
-                # Cancellation cannot stop a thread. Keep its slot until it exits.
-                finished = asyncio.gather(work, return_exceptions=True)
-                while not finished.done():
-                    try:
-                        await asyncio.shield(finished)
-                    except asyncio.CancelledError:
-                        continue
-                raise
-
     def _parse_rules(self, text: str) -> tuple[Protego, float]:
         parser = Protego.parse(text)
         delay = parser.crawl_delay(self._agent)
@@ -211,7 +197,9 @@ class HttpFetcher:
                     raise FetchError(str(url), "robots response is not UTF-8") from exc
                 expires = self._now() + self._limits.robots_cache_seconds
                 try:
-                    parser, delay = await self._cpu(lambda: self._parse_rules(text))
+                    parser, delay = await run_in_thread(
+                        self._cpu_limit, lambda: self._parse_rules(text)
+                    )
                 except ValueError as exc:
                     raise FetchError(str(url), f"invalid robots rules: {exc}") from exc
                 rules = _Rules(parser, expires, delay)
@@ -229,7 +217,9 @@ class HttpFetcher:
                         "robots cache expires before request spacing allows access",
                     )
             parser = rules.parser
-            allowed = await self._cpu(lambda: parser.can_fetch(str(url), self._agent))
+            allowed = await run_in_thread(
+                self._cpu_limit, lambda: parser.can_fetch(str(url), self._agent)
+            )
             if self._now() >= rules.expires:
                 raise FetchError(
                     str(url), "robots cache expired during rule evaluation"
