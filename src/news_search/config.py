@@ -1,5 +1,6 @@
 from collections.abc import Mapping
 from dataclasses import dataclass
+from datetime import timedelta
 from math import isfinite
 from urllib.parse import urlsplit
 
@@ -20,6 +21,10 @@ class Config:
     poll_seconds: float
     worker_concurrency: int
     db_timeout_seconds: float
+    retry_attempts: int
+    retry_base_seconds: float
+    retry_max_seconds: float
+    stalled_seconds: float
 
 
 def describe_config(config: Config) -> dict[str, str | int | float]:
@@ -33,6 +38,10 @@ def describe_config(config: Config) -> dict[str, str | int | float]:
         "NEWS_POLL_SECONDS": config.poll_seconds,
         "NEWS_WORKER_CONCURRENCY": config.worker_concurrency,
         "NEWS_DB_TIMEOUT_SECONDS": config.db_timeout_seconds,
+        "NEWS_RETRY_ATTEMPTS": config.retry_attempts,
+        "NEWS_RETRY_BASE_SECONDS": config.retry_base_seconds,
+        "NEWS_RETRY_MAX_SECONDS": config.retry_max_seconds,
+        "NEWS_STALLED_SECONDS": config.stalled_seconds,
         "NEWS_FETCH_USER_AGENT": config.fetch_user_agent,
         "NEWS_FETCH_PER_SITE": limits.per_site,
         "NEWS_FETCH_TOTAL": limits.total,
@@ -104,6 +113,17 @@ def _integer(
     return value
 
 
+def _duration(env: Mapping[str, str], name: str, default: float) -> float:
+    value = _number(env, name, default)
+    try:
+        timedelta(seconds=value)
+    except OverflowError as exc:
+        raise ValueError(
+            f"Invalid {name}. Set a representable duration in seconds."
+        ) from exc
+    return value
+
+
 def load_config(env: Mapping[str, str]) -> Config:
     level = env.get("NEWS_LOG_LEVEL", "INFO")
     if level not in LOG_LEVELS:
@@ -126,6 +146,11 @@ def load_config(env: Mapping[str, str]) -> Config:
             "without leading or trailing whitespace."
         )
     defaults = FetchLimits()
+    stalled_seconds = _duration(env, "NEWS_STALLED_SECONDS", 60)
+    if stalled_seconds / 3 == 0:
+        raise ValueError(
+            "Invalid NEWS_STALLED_SECONDS. Increase it so the heartbeat interval is positive."
+        )
     database_url = _url(
         env.get("NEWS_DATABASE_URL", "postgresql://news:news@localhost:5432/news"),
         "NEWS_DATABASE_URL",
@@ -151,6 +176,10 @@ def load_config(env: Mapping[str, str]) -> Config:
         poll_seconds=_number(env, "NEWS_POLL_SECONDS", 300),
         worker_concurrency=_integer(env, "NEWS_WORKER_CONCURRENCY", 8),
         db_timeout_seconds=_number(env, "NEWS_DB_TIMEOUT_SECONDS", 10),
+        retry_attempts=_integer(env, "NEWS_RETRY_ATTEMPTS", 5),
+        retry_base_seconds=_duration(env, "NEWS_RETRY_BASE_SECONDS", 5),
+        retry_max_seconds=_duration(env, "NEWS_RETRY_MAX_SECONDS", 300),
+        stalled_seconds=stalled_seconds,
         fetch=FetchLimits(
             per_site=_integer(env, "NEWS_FETCH_PER_SITE", defaults.per_site),
             total=_integer(env, "NEWS_FETCH_TOTAL", defaults.total),

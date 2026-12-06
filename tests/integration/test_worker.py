@@ -59,6 +59,7 @@ def test_worker_replays_saved_inputs_and_keeps_conditional_state(
         load_config({}),
         database_url=database,
         feed_urls=("https://broken.test/broken", "https://healthy.test/feed"),
+        retry_attempts=1,
         fetch=replace(load_config({}).fetch, min_delay_seconds=0.001),
     )
 

@@ -30,7 +30,7 @@ Detail per step: [docs/roadmap.md](docs/roadmap.md).
 |---|---|---|
 | 1 | RSS discovery | Built; saved feeds parse offline |
 | 2 | Fetch and extract | Polite fetching and article extraction built |
-| 3 | Storage, queue and worker; Compose, telemetry, local Grafana | Storage and pipeline built; reliability and Compose next |
+| 3 | Storage, queue and worker; Compose, telemetry, local Grafana | Storage, retries and recovery built; Compose and telemetry next |
 | 4 | Embeddings and index | |
 | 5 | Search API | |
 | 6 | Final measurement of the targets, including a crash during a full replay | |

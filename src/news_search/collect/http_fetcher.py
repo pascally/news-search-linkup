@@ -83,6 +83,12 @@ class HttpFetcher:
             self._logger.warning("Feed fetch failed for %s: %s", url, exc.reason)
             raise
 
+    def retry_after_seconds(self, url: str) -> float:
+        site = self._sites.get(self._url(url).host)
+        if site is None:
+            return 0
+        return max(0, site.pause_until - self._now())
+
     @staticmethod
     def _url(value: str) -> httpx.URL:
         try:

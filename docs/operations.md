@@ -67,7 +67,7 @@ Cache age starts when the robots response arrives. The fetcher checks freshness 
 
 The longer of our configured minimum and a known `Crawl-delay` spaces requests. Cached crawl delays apply to robots refreshes too. Where several origins share one hostname, the longest known delay wins. A refreshed shorter delay applies after the previous spacing interval has ended.
 
-A 429 or 503 can pause all new requests to that hostname through `Retry-After`. Seconds and HTTP dates are accepted. Past dates mean no extra pause. The configured maximum caps long pauses. An invalid value appears in the fetch failure. The failed article is not retried. The worker will own retries in step 3.
+A 429 or 503 can pause all new requests to that hostname through `Retry-After`. Seconds and HTTP dates are accepted. Past dates mean no extra pause. The configured maximum caps long pauses. An invalid value appears in the fetch failure. The fetcher makes one attempt; the worker owns retries.
 
 `FetchError` carries the URL, reason and optional HTTP status. Each failed public fetch logs one warning naming its source. Cancellation releases network capacity and propagates to the caller. If robots work is already running in a thread, cancellation waits for it to finish before releasing its CPU slot. State is local to this fetcher instance; it is not preserved across restarts. JSON logging, traces and dead letters arrive with step 3.
 
@@ -114,12 +114,87 @@ export NEWS_FEED_URLS=https://feeds.bbci.co.uk/news/world/rss.xml
 uv run news worker
 ```
 
-Migrations can be repeated. The worker refuses a missing or incompatible schema and gives a remedy. One worker consumes the `poll` and `fetch` queues. It leaves the `index` queue pending. Procrastinate and storage share one Psycopg connection pool for the worker lifetime, capped at worker concurrency plus two connections. Each storage operation commits or rolls back before returning its connection. Stop normally with Ctrl-C or SIGTERM to let Procrastinate drain running jobs. Automatic recovery after a hard kill is PR 2 work.
+Migrations can be repeated. The worker refuses a missing or incompatible schema and gives a remedy. One worker consumes the `poll`, `fetch` and `maintenance` queues. It leaves the `index` queue pending. Procrastinate and storage share one Psycopg connection pool for the worker lifetime, capped at worker concurrency plus two connections. Each storage operation commits or rolls back before returning its connection. Stop normally with Ctrl-C or SIGTERM to let Procrastinate drain running jobs. Startup and periodic recovery handle jobs left running after a hard kill.
 
-Each feed has one durable next poll, scheduled before its download. A failed feed keeps polling. ETag and Last-Modified advance with discoveries and fetch jobs in one transaction. A 304 adds no discoveries but updates returned validators; absent headers keep their previous values. The same discovered URL never schedules a second fetch. Feed downloads share the existing robots cache, spacing, cooldowns, deadlines and decoded body cap. They also accept RSS, Atom, XML and plain text MIME types. A cross-origin redirect drops conditional headers.
+Each feed has at most one waiting poll. Temporary failures reuse the current job through Procrastinate retries. Success or a terminal failure schedules the next cycle, including a permanent failure on the first attempt. The delay subtracts the current attempt's elapsed time, preserving the configured interval when the attempt finishes within it. A failed feed keeps polling. ETag and Last-Modified advance with discoveries and fetch jobs in one transaction. A 304 adds no discoveries but updates returned validators; absent headers keep their previous values. The same discovered URL never schedules a second fetch. Feed downloads share the existing robots cache, spacing, cooldowns, deadlines and decoded body cap. They also accept RSS, Atom, XML and plain text MIME types. A cross-origin redirect drops conditional headers.
 
-Poll and fetch jobs use Procrastinate's hostname mutex. At most one job for a hostname runs, so a paused site cannot occupy all job slots when concurrency is at least two. Concurrency one runs serially. A future poll does not block a ready article. The HTTP limits still cap redirects, whose destination may differ from the job's original hostname.
+Poll and fetch jobs use Procrastinate's mutex for the original hostname in their queued URL. At most one job for that hostname runs. Other jobs for it stay queued without occupying a job slot. A future poll does not block a ready article. Redirects use the destination's HTTP limits but retain the job's original hostname mutex. See the concurrency limits below.
 
 Articles use the canonical URL as their unique key. Equal text hashes add no index job. Changed text replaces the current article and queues its expected hash in the same transaction. Completing the discovery in that transaction makes repeated fetch delivery harmless, even after another URL updates the article. The hash does not prevent the original page download.
 
 Run `make check-integration` against local Postgres. Its default admin URL is `postgresql://news:news@localhost:55432/news`; override it with `NEWS_TEST_DATABASE_URL`. The test user must be able to create and drop temporary databases. The tests use saved feed and page responses through an HTTP mock, never publishers. CI starts the same Postgres image. Stop the disposable service with `docker stop news-search-step3-test` when finished.
+
+
+## Worker concurrency
+
+The limits answer three questions:
+
+1. **May this job start?** Gate 1 shares work between sites. Procrastinate allows eight running jobs overall and one per original hostname. Each feed can have one waiting poll.
+2. **May this request go out?** Gate 2 protects publishers. The fetcher allows two active requests per actual hostname and eight total. Spacing, `Retry-After` pauses and robots rules apply before a request starts.
+3. **Can our machine take the work?** Gate 3 bounds local resources. At most two article extractions run at once. Queue operations and storage share up to ten pooled database connections.
+
+A job slot stays occupied while its handler awaits another limit. Awaiting frees the event loop so other tasks can run. It does not release the job slot.
+
+| Limit | Default | When it is held |
+|---|---|---|
+| Procrastinate jobs | 8 | From claim through completion, including waits for HTTP, extraction and storage; poll, fetch and maintenance share these slots |
+| Hostname execution mutex | 1 job per original hostname | Throughout a poll or fetch job; conflicting jobs stay queued before claiming |
+| Feed queueing lock | 1 waiting poll per feed URL | While that poll waits in Postgres; it does not occupy a job slot |
+| Fetcher requests | 2 per actual hostname, 8 total | During an admitted network request through its response body; includes robots downloads and redirect hops |
+| HTTPX connections | 8 | Connections used by the shared HTTP client; independent of active job handlers |
+| Article extraction | 2 | While extraction runs in a thread; waiting jobs still occupy job slots; cancellation keeps the extraction permit until its thread finishes |
+| Robots work | 1 refresh per origin, 8 CPU calls | A per-origin lock prevents duplicate robots downloads; a separate semaphore bounds parsing and permission checks in threads |
+| Postgres pool | Up to 10 pooled connections | Borrowed for queue operations and storage reads or transactions; released before HTTP and extraction |
+
+The pool maximum is `NEWS_WORKER_CONCURRENCY + 2`. The extra pooled connections are shared headroom, not reserved connections. Procrastinate's notification listener uses one additional standalone connection outside that pool.
+
+Some limits overlap. The HTTPX connection pool mirrors the fetcher's eight-request total as a transport limit. For direct requests, the job's hostname mutex is stricter than the fetcher's per-site limit. Robots downloads and redirect hops still pass through the request limits. The limit of two matters when jobs for different original hostnames redirect to the same destination, including its robots file. It also protects direct concurrent callers of the fetcher. A request to the destination uses its own pacing, cooldown and request permits.
+
+Waiting for HTTP admission holds neither a per-site nor a total HTTP permit. It still holds the enclosing job slot and original hostname mutex. Eight jobs waiting on eight paused hostnames can fill all eight job slots. Eight different original hosts redirecting to one paused destination can do the same. A healthy ninth job then stays queued even if no HTTP request is active. The ten-second request deadline begins after admission and does not bound that wait.
+
+For this POC with a handful of feeds, keep that waiting behavior. The mitigation is to raise `NEWS_WORKER_CONCURRENCY` so jobs waiting on site pauses leave headroom for healthy sites. Keep `NEWS_FETCH_PER_SITE`, `NEWS_FETCH_TOTAL` and `NEWS_EXTRACT_CONCURRENCY` unchanged. The database pool maximum rises with job concurrency, and more jobs can retain downloaded pages. This mitigates saturation but does not guarantee a free slot for every possible mix of sites.
+
+A retry scheduled for later in Postgres holds no job slot or execution mutex. Newly claimed jobs for that paused site can still wait inside the fetcher. Heartbeats run as background tasks. The recovery task needs a job slot, and its priority cannot preempt running handlers. The current scheduler therefore limits how many slots one original hostname can occupy. It does not guarantee healthy-site progress when every job slot is occupied.
+
+
+## Retries and failed jobs
+
+| Variable | Default | Effect |
+|---|---|---|
+| `NEWS_RETRY_ATTEMPTS` | `5` | Automatic attempt limit, including the first execution |
+| `NEWS_RETRY_BASE_SECONDS` | `5` | Initial backoff window; it doubles after each failure |
+| `NEWS_RETRY_MAX_SECONDS` | `300` | Maximum backoff window |
+| `NEWS_STALLED_SECONDS` | `60` | Worker heartbeat age that permits recovery |
+
+HTTP 408, 429 and 5xx responses, timeouts and connection failures can retry. Robots denials, other HTTP errors, unsupported content, oversized responses and empty extraction fail at once. Those jobs stay available for inspection and manual retry. Transient database connection, transaction rollback, overload and lock or statement timeout errors can retry too. Invalid credentials, invalid data and unknown errors fail without an automatic retry.
+
+The retry delay is randomly chosen between half and all of the current backoff window. A 429 or 503 retry uses the longer of that delay and the remaining site pause. The pause has its own cap, `NEWS_FETCH_MAX_RETRY_AFTER_SECONDS`, and can exceed the backoff window. Queued retries persist across restarts and consume no active job slot. Counts must be positive integers and durations positive finite seconds. Unrepresentable durations and a stale threshold that rounds its heartbeat interval to zero fail with a remedy.
+
+A fetch job first reads its discovery completion marker. If it is already complete, the job succeeds without downloading or extracting again. The transactional check in `Store.save` remains to protect concurrent deliveries. A missing discovery is an error.
+
+Recovery runs at startup and once a minute. Its native priority is higher than ordinary ingestion jobs, so it is claimed at the next free slot instead of waiting behind an article backlog. A missing heartbeat or one older than the threshold makes its running jobs eligible. A live heartbeat protects long tasks. The heartbeat interval is the smaller of ten seconds and one third of the threshold. Normal termination drains active work. If the library's shutdown grace period expires, cancellation is retryable within the same attempt limit. Failed jobs are retained when that limit is exhausted.
+
+Procrastinate's native `failed` jobs are the dead-letter store. `delete_jobs="never"` retains the jobs and their event history. Their payloads keep the source, original discovery time and traceparent. The exception traceback is in the worker logs, not the job table. Keep those logs, for example with `uv run news worker 2>>worker.log`; centralized telemetry arrives in PR 3.
+
+Use the native Procrastinate administration shell through this small launcher. It opens an app with our settings without requiring a global client. It adds no job commands. Procrastinate marks this shell experimental; its version is pinned.
+
+```sh
+uv run python scripts/procrastinate_shell.py list_jobs status=failed details
+uv run python scripts/procrastinate_shell.py retry 123
+uv run python scripts/procrastinate_shell.py list_jobs id=123 details
+uv run python scripts/procrastinate_shell.py
+```
+
+Replace 123 with the job ID. Retrying preserves its ID, payload and previous events. The native attempt counter is retained and increments at manual requeue as well as completion; after manual retries it is not an exact execution count. The automatic budget is not reset, so a manual retry of an exhausted job gets one additional execution. The native event table distinguishes automatic `deferred_for_retry` events from manual `retried` events.
+
+## Saved-input restart check
+
+```sh
+uv run --offline --no-sync python scripts/replay_ingestion.py --verify-restart
+```
+
+This takes under five minutes on the development machine. It uses local Postgres at `NEWS_TEST_DATABASE_URL`, defaulting to the disposable service on port 55432. The database user must create and drop temporary databases. Every publisher response is supplied by an HTTP mock using saved fixtures. No public connection is made.
+
+Each of three repetitions runs normal ingestion, SIGKILL and SIGTERM against separate temporary databases. The worker pauses after eight of sixteen article commits, before acknowledging that fetch job. The SIGKILL case restarts after an accelerated 0.5-second stale threshold. The SIGTERM case releases the paused job and verifies that it succeeds before exit, then restarts to finish the queued work. All cases compare canonical URLs and text hashes, pending index jobs, discovery times and counts after replaying the feed again. Indexing jobs remain pending.
+
+Use `--runs 1` for the shorter CI check and `--output PATH` to save the JSON report. Recovery time runs from SIGKILL until the original job is requeued. Drain time runs from worker start, or restart in the interrupted cases, until all sixteen fetch jobs are acknowledged. This is a correctness check on a small synthetic corpus. The final scale and resource measurements remain in step 6.
