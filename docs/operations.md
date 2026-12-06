@@ -118,11 +118,35 @@ Migrations can be repeated. The worker refuses a missing or incompatible schema 
 
 Each feed has at most one waiting poll. Temporary failures reuse the current job through Procrastinate retries. Success or a terminal failure schedules the next cycle, including a permanent failure on the first attempt. The delay subtracts the current attempt's elapsed time, preserving the configured interval when the attempt finishes within it. A failed feed keeps polling. ETag and Last-Modified advance with discoveries and fetch jobs in one transaction. A 304 adds no discoveries but updates returned validators; absent headers keep their previous values. The same discovered URL never schedules a second fetch. Feed downloads share the existing robots cache, spacing, cooldowns, deadlines and decoded body cap. They also accept RSS, Atom, XML and plain text MIME types. A cross-origin redirect drops conditional headers.
 
-Poll and fetch jobs use Procrastinate's hostname mutex. At most one job for a hostname runs, so a paused site cannot occupy all job slots when concurrency is at least two. Concurrency one runs serially. A future poll does not block a ready article. The HTTP limits still cap redirects, whose destination may differ from the job's original hostname.
+Poll and fetch jobs use Procrastinate's mutex for the original hostname in their queued URL. At most one job for that hostname runs. Other jobs for it stay queued without occupying a job slot. A future poll does not block a ready article. Redirects use the destination's HTTP limits but retain the job's original hostname mutex. See the concurrency limits below.
 
 Articles use the canonical URL as their unique key. Equal text hashes add no index job. Changed text replaces the current article and queues its expected hash in the same transaction. Completing the discovery in that transaction makes repeated fetch delivery harmless, even after another URL updates the article. The hash does not prevent the original page download.
 
 Run `make check-integration` against local Postgres. Its default admin URL is `postgresql://news:news@localhost:55432/news`; override it with `NEWS_TEST_DATABASE_URL`. The test user must be able to create and drop temporary databases. The tests use saved feed and page responses through an HTTP mock, never publishers. CI starts the same Postgres image. Stop the disposable service with `docker stop news-search-step3-test` when finished.
+
+
+## Worker concurrency
+
+A job slot stays occupied while its handler awaits another limit. Awaiting frees the event loop so other tasks can run. It does not release the job slot.
+
+| Limit | Default | When it is held |
+|---|---|---|
+| Procrastinate jobs | 8 | From claim through completion, including waits for HTTP, extraction and storage; poll, fetch and maintenance share these slots |
+| Hostname execution mutex | 1 job per original hostname | Throughout a poll or fetch job; conflicting jobs stay queued before claiming |
+| Feed queueing lock | 1 waiting poll per feed URL | While that poll waits in Postgres; it does not occupy a job slot |
+| Fetcher requests | 2 per actual hostname, 8 total | During an admitted network request through its response body; includes robots downloads and redirect hops |
+| HTTPX connections | 8 | Connections used by the shared HTTP client; independent of active job handlers |
+| Article extraction | 2 | While extraction runs in a thread; waiting jobs still occupy job slots; cancellation keeps the extraction permit until its thread finishes |
+| Robots work | 1 refresh per origin, 8 CPU calls | A per-origin lock prevents duplicate robots downloads; a separate semaphore bounds parsing and permission checks in threads |
+| Postgres pool | Up to 10 pooled connections | Borrowed for queue operations and storage reads or transactions; released before HTTP and extraction |
+
+The pool maximum is `NEWS_WORKER_CONCURRENCY + 2`. The extra pooled connections are shared headroom, not reserved connections. Procrastinate's notification listener uses one additional standalone connection outside that pool.
+
+For direct requests, the job's hostname mutex is stricter than the fetcher's per-site limit. The limit of two matters when jobs for different original hostnames redirect to the same destination. It also protects direct concurrent callers of the fetcher. A request to the destination uses its own pacing, cooldown and request permits.
+
+Waiting for HTTP admission holds neither a per-site nor a total HTTP permit. It still holds the enclosing job slot and original hostname mutex. Eight jobs waiting on eight paused hostnames can fill all eight job slots. Eight different original hosts redirecting to one paused destination can do the same. A healthy ninth job then stays queued even if no HTTP request is active. The ten-second request deadline begins after admission and does not bound that wait.
+
+A retry scheduled for later in Postgres holds no job slot or execution mutex. Newly claimed jobs for that paused site can still wait inside the fetcher. Heartbeats run as background tasks. The recovery task needs a job slot, and its priority cannot preempt running handlers. The current scheduler therefore limits how many slots one original hostname can occupy. It does not guarantee healthy-site progress when every job slot is occupied.
 
 
 ## Retries and failed jobs

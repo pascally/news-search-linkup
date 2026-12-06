@@ -158,9 +158,16 @@ def test_non_transient_failures_are_retained_without_retry(
         httpx.ReadTimeout("timed out"),
         httpx.RemoteProtocolError("peer disconnected"),
         psycopg.OperationalError("connection lost"),
+        psycopg.errors.ConnectionFailure(),
+        psycopg.errors.TransactionRollback(),
         psycopg.errors.DeadlockDetected(),
         psycopg.errors.SerializationFailure(),
+        psycopg.errors.TooManyConnections(),
+        psycopg.errors.LockNotAvailable(),
         psycopg.errors.QueryCanceled(),
+        psycopg.errors.AdminShutdown(),
+        psycopg.errors.CrashShutdown(),
+        psycopg.errors.CannotConnectNow(),
     ],
 )
 def test_transient_transport_and_database_failures_can_retry(error: Exception) -> None:

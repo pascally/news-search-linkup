@@ -10,8 +10,12 @@ from procrastinate import App, BaseRetryStrategy, JobContext, RetryDecision
 from procrastinate.exceptions import ConnectorException
 from procrastinate.jobs import Job, Status
 from procrastinate.worker import Worker
+from psycopg import errors
 
 from news_search.collect.contract import FetchError
+
+_CONNECTION_ERROR_FAMILY = "08"
+_TRANSACTION_ROLLBACK_FAMILY = "40"
 
 
 class JobInterrupted(Exception):
@@ -34,10 +38,25 @@ def is_retryable(exception: BaseException) -> bool:
     if isinstance(exception, psycopg.OperationalError):
         # Authentication and schema failures cannot be fixed by retrying the job.
         state = exception.sqlstate
+        # Specific errors are siblings of their family class, not its subclasses.
+        retryable_sqlstate_families = (
+            _CONNECTION_ERROR_FAMILY,
+            _TRANSACTION_ROLLBACK_FAMILY,
+        )
         return (
             state is None
-            or state.startswith(("08", "40"))
-            or state in {"53300", "55P03", "57014", "57P01", "57P02", "57P03"}
+            or state.startswith(retryable_sqlstate_families)
+            or isinstance(
+                exception,
+                (
+                    errors.TooManyConnections,
+                    errors.LockNotAvailable,
+                    errors.QueryCanceled,
+                    errors.AdminShutdown,
+                    errors.CrashShutdown,
+                    errors.CannotConnectNow,
+                ),
+            )
         )
     return isinstance(
         exception,
