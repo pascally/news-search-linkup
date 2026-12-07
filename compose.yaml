@@ -65,6 +65,29 @@ services:
       interval: 10s
       timeout: 15s
       retries: 6
+  api:
+    image: news-search:local
+    build: .
+    command: ["serve", "--host", "0.0.0.0"]
+    ports: ["127.0.0.1:${NEWS_API_PORT:-8000}:8000"]
+    environment:
+      NEWS_DATABASE_URL: postgresql://news:news@postgres:5432/news
+      NEWS_SEARCH_DATABASE_URL: ${NEWS_SEARCH_DATABASE_URL:-postgresql://news:news@postgres:5432/news}
+      NEWS_SEARCH_CONCURRENCY: ${NEWS_SEARCH_CONCURRENCY:-4}
+      NEWS_EMBED_CONCURRENCY: ${NEWS_EMBED_CONCURRENCY:-1}
+      NEWS_EMBED_THREADS: ${NEWS_EMBED_THREADS:-1}
+      NEWS_DB_TIMEOUT_SECONDS: ${NEWS_DB_TIMEOUT_SECONDS:-10}
+      NEWS_LOG_LEVEL: ${NEWS_LOG_LEVEL:-INFO}
+      NEWS_OTLP_ENDPOINT: http://grafana:4318
+      NEWS_TELEMETRY_EXPORT_SECONDS: ${NEWS_TELEMETRY_EXPORT_SECONDS:-15}
+    mem_limit: ${NEWS_API_MEMORY:-512m}
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1', 8000), timeout=1).close()"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
   grafana:
     image: grafana/otel-lgtm:0.42.0@sha256:4985d774edb38c05314eb517b929af7464340d8e025e4aff789d395ca74281f1
     ports: ["127.0.0.1:${NEWS_GRAFANA_PORT:-3000}:3000", "127.0.0.1:${NEWS_OTLP_PORT:-4318}:4318"]

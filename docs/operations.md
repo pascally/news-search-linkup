@@ -202,9 +202,9 @@ Use `--runs 1` for the shorter CI check and `--output PATH` to save the JSON rep
 
 ## Compose and telemetry
 
-From a fresh clone, run `make setup`, `make check`, then `docker compose up -d --wait --build`. The stack runs Postgres, a migration command, the worker and Grafana. No account or API key is needed. The default feed is BBC World. One application image supplies migrations, the worker and the doctor. The future search process will use it too. It runs as a non-root user.
+From a fresh clone, run `make setup`, `make check`, then `docker compose up -d --wait --build`. The stack runs Postgres, migrations, the worker, the [search API](#search-api) and Grafana. The default feed is BBC World. The worker and API run as non-root users from the same application image.
 
-Open [News ingestion](http://localhost:3000/d/news-ingestion) in Grafana. The provisioned views show article outcomes, retries, dead letters, source warnings and ingestion traces. Click a trace ID in a log to open its trace. Stored articles are not indexed yet. Indexing, freshness and search metrics start with their consumers in steps 4 and 5.
+Open [News ingestion](http://localhost:3000/d/news-ingestion) in Grafana for article outcomes, freshness, retries, dead letters, warnings and traces. Click a trace ID in a log to open its trace. Search records its own spans and duration histogram.
 
 `docker compose exec worker news doctor` checks settings, database connectivity and the schema version. It returns JSON and exits nonzero with a remedy if a check fails. Passwords are removed from displayed URLs. A host process uses `NEWS_DATABASE_URL=postgresql://news:news@localhost:55432/news` to reach Compose's database.
 
@@ -271,3 +271,28 @@ Run `uv run --offline --no-sync python -m scripts.replay_indexing --verify-resta
 Grafana now includes indexed article outcomes and feed-to-searchable delay, measured from stored `first_seen_at`. Each index attempt gets a separate trace linked to its queued producer context and carries the native job ID and attempt. `embed` and `index` spans name its two stages. Exporter outages can lose telemetry but do not prevent writes or job completion.
 
 The [embedding benchmark](benchmarks.md#step-4-embedding-capacity-gate) reached 43.0 to 43.4 articles a second with the approved replay profile, without batching. Use `NEWS_WORKER_CPUS=3 NEWS_EMBED_CONCURRENCY=3` for both Compose and the benchmark on the measured 12-core host. The 512 MiB cap stays unchanged. The worker must stay at or below half the Docker cores, so that profile needs at least six cores available. Defaults are one CPU and one inference. CI uses these same defaults without a CPU override. This establishes embedding capacity, not the final end-to-end targets.
+
+
+## Search API
+
+`docker compose up -d --wait --build` also starts the API. Search with either entry point:
+
+```sh
+curl -G http://127.0.0.1:8000/search --data-urlencode 'q=Europa Clipper'
+docker compose run --rm --no-deps api search "Europa Clipper"
+```
+
+Both return up to ten results with `title`, `url` and `first_seen_at`. An empty result is `[]`. An invalid query returns HTTP 422 or command exit code 2. A failed stage returns HTTP 500 or exit code 1. The API returns 503 as soon as its counter is full. The command line checks input before opening the database or loading the model. A valid query runs through the shared search pipeline.
+
+| Setting | Default | What it controls |
+|---|---|---|
+| `NEWS_API_PORT` | `8000` | Host port on the loopback interface |
+| `NEWS_API_MEMORY` | `512m` | API container memory cap |
+| `NEWS_SEARCH_CONCURRENCY` | `4` | Searches admitted at once in the API process |
+| `NEWS_SEARCH_DATABASE_URL` | `NEWS_DATABASE_URL` | Database used for search reads and startup checks |
+
+Compose points search at its Postgres service unless you set a search database URL. The pool checks each borrowed connection so the API can keep serving after Postgres restarts. The search pool sets pgvector's candidate budget to 50. Its default of 40 would stop an index scan early. [pgvector query options](https://github.com/pgvector/pgvector#query-options) The API loads the pinned model once. The existing embedding thread and concurrency settings apply independently in each process. Use `docker compose exec api news doctor --search` to check the search database and model.
+
+In Grafana, find the search trace with `{ resource.service.name = "news-api" && name = "search" }`. Query `news_search_duration_seconds_count` or the histogram buckets for durations by outcome. The buckets include 100 ms and 200 ms, the two latency targets. Filter by `job="news-api"` for server latency. CLI searches report under `news-cli`. Rejected requests do not start a search trace. Stage failures are logged in the trace and clients receive a generic error.
+
+`news eval` reads `eval/queries.csv` and `eval/baseline.json` from the repository directory. Use it against a database containing the saved evaluation articles. The [evaluation integration check](../eval/README.md) seeds a disposable database through the worker and runs the command. Step 6 measures performance and checks relevance on the larger corpus.

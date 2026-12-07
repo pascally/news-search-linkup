@@ -57,7 +57,15 @@ class PostgresIndex:
         async with self.pool.connection() as connection:
             rows = await (
                 await connection.execute(
-                    "SELECT id FROM articles, websearch_to_tsquery('english', %s) q WHERE word_index @@ q ORDER BY ts_rank_cd(word_index, q) DESC, id LIMIT %s",
+                    """
+                    SELECT id
+                    FROM articles CROSS JOIN (
+                        SELECT replace(plainto_tsquery('english', %s)::text, ' & ', ' | ')::tsquery AS q
+                    ) AS query
+                    WHERE word_index @@ q
+                    ORDER BY ts_rank_cd(word_index, q) DESC, id
+                    LIMIT %s
+                    """,
                     (text, limit),
                 )
             ).fetchall()

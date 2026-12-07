@@ -37,6 +37,7 @@ jobs:
       - run: docker compose --profile fixtures up -d --wait --build
       - run: make check-integration
       - run: uv run --offline --no-sync python scripts/check_stack.py --runs 1 --output /tmp/news-stack.json
+      - run: uv run --offline --no-sync python -m scripts.check_search_stack
       - run: cat /tmp/news-stack.json
       - if: always()
         run: docker compose logs --tail 60

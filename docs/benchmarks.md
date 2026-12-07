@@ -2,6 +2,30 @@
 
 One section per measurement, written when a question needs a number. Each records the question, the command and committed script that ran it, the machine and versions, the number of runs and their spread, the limiting resource, and what the result does not cover.
 
+## Step 5: search smoke and known articles
+
+The Compose smoke check ran one search for `Europa Clipper` against the 16 indexed saved-response variants. The API returned ten distinct articles. Grafana received all seven search spans and the API instance's 200 ms histogram bucket. The script sampled peak anonymous API memory at 246,689,792 bytes, about 235 MiB, under the 512 MiB cap. Reproduce with `make check-stack` on the fixture stack. The local Docker host exposed 12 cores.
+
+The offline evaluation used 36 saved news excerpts and 20 paraphrases. `news eval` found 20 of 20 expected URLs in its top ten. On the same corpus, the word search returned candidates for all 20 queries after switching to any-word matching. It had returned candidates for none when it required every word. The count uses the same word search method and 50-candidate limit as the API. The integration test seeds and removes a disposable database. See [the corpus notes](../eval/README.md).
+
+After switching to the built-in Postgres ranking, all 20 queries still returned word candidates and `news eval` still found all 20 expected URLs in the top ten.
+
+These are one smoke search and one deterministic relevance check. Step 6 measures latency and throughput under load.
+
+### Replay startup on PR 8
+
+Two CI runs reached the 20-second replay deadline while the first worker was still storing and indexing the saved articles. About 14 to 16 seconds passed between the last migration log and the worker starting its job loop. The image had no compiled Python dependencies. The read-only replay container compiled them again on each worker start. The Docker build now compiles them once with `uv sync --compile-bytecode`. [CI runs](https://github.com/pascally/news-search-linkup/actions/runs/47789769365)
+
+On the 12-core arm64 Docker host, an interleaved comparison ran each image three times at one CPU and 512 MiB. Both images came from the same commit, with bytecode compilation as the only change. Each run used `scripts/replay_ingestion.py --verify-restart --runs 1` in the Compose worker. Every case kept 16 articles, fetch jobs, indexing jobs, and vectors, and replaying the feed left them intact.
+
+| Case | Before, median and range (s) | With compiled bytecode, median and range (s) |
+|---|---:|---:|
+| Normal | 3.49 (3.42–3.55) | 2.57 (2.53–2.58) |
+| SIGKILL | 4.14 (4.01–4.21) | 1.91 (1.91–1.92) |
+| SIGTERM | 2.81 (2.77–2.81) | 1.89 (1.88–2.18) |
+
+Drain time includes worker startup. The comparison image was about 85 MiB larger. In one additional stress run per image at 0.18 CPU, the old image timed out after starting the worker at 19.6 seconds. With compiled bytecode, the worker started at 5.5 seconds and finished the replay in 19.8 seconds. The shipping Docker quota is one CPU. The 20-second waits and assertions are unchanged.
+
 ## Step 4: embedding capacity gate
 
 The 30 articles/second gate passes with the user-approved replay profile: 3 CPUs and 3 concurrent single-article embeddings. Three trials reached 43.00 to 43.40 articles/second, median 43.16, with about 217 MiB anonymous memory and zero errors. The former 0.5 CPU, single-inference defaults miss the gate. The final driver verification reached 6.90 to 7.35 articles/second, with a median of 7.32. The initial three single-article trials reached 6.29 to 6.49, median 6.38. The simplest library batch call, eight articles at once, also missed it: 4.48 to 5.48 articles/second, median 5.45. No production batching was added.

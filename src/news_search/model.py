@@ -65,3 +65,19 @@ class FetchLimits:
     min_delay_seconds: float = 1
     max_retry_after_seconds: float = 300
     robots_cache_seconds: float = 86400
+
+
+class InvalidQuery(ValueError):
+    pass
+
+
+@dataclass(frozen=True)
+class Query:
+    text: str
+
+
+@dataclass(frozen=True)
+class Hit:
+    title: str | None
+    url: str
+    first_seen_at: datetime
