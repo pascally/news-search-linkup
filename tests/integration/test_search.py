@@ -203,7 +203,7 @@ def test_search_pool_uses_wider_hnsw_search_for_fifty_candidates(database: str) 
         async with search_index(config) as index:
             async with index.pool.connection() as connection:
                 cursor = await connection.execute("SHOW hnsw.ef_search")
-                assert await cursor.fetchone() == ("200",)
+                assert await cursor.fetchone() == ("800",)
             assert len(await index.nearest((1.0,) + (0.0,) * 383, limit=50)) == 50
 
     asyncio.run(scenario())

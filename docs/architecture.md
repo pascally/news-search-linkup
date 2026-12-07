@@ -149,6 +149,8 @@ flowchart LR
 
 `news bench` runs the real services in a disposable Compose project. The first worker polls the bulk feeds, then Postgres refreshes its queue statistics. The replay clock covers both steps. The regular worker drains the queue and tests recovery. The steady pass releases fresh articles through RSS while k6 sends searches.
 
+The shorter search ramp starts from a copy of the saved 100,000-article database. Restart Postgres before the run to clear its shared buffers. The runner starts the API without a warmup query and indexes paced RSS arrivals during the ramp. [Runbook](operations.md#repeat-the-search-ramp-on-a-retained-index)
+
 ```mermaid
 flowchart LR
     Bundle["Frozen corpus"] --> Poll["Poll bulk RSS feeds"]
@@ -160,8 +162,11 @@ flowchart LR
     Recover --> Steady["Steady RSS, freshness and k6 searches"]
     Gate -->|no| Report
     Steady --> Report
+    Copy["Copy the saved 100k database"] --> Cold["Restart Postgres"]
+    Cold --> Ramp["Run paced RSS and cold k6 ramp"]
+    Ramp --> Save["Save each search hold"]
     classDef added fill:#E1F5EE,stroke:#0F6E56
-    class Poll,Analyze,Replay,Gate,Recover,Steady,Report added
+    class Poll,Analyze,Replay,Gate,Recover,Steady,Report,Copy,Cold,Ramp,Save added
 ```
 
 ## Data model

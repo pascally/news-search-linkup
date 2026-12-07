@@ -23,7 +23,7 @@ if TYPE_CHECKING:
 
 
 SearchCall = Callable[[str | Query | None], Awaitable[tuple[Hit, ...]]]
-HNSW_EF_SEARCH = 200
+HNSW_EF_SEARCH = 800
 
 
 @asynccontextmanager
@@ -31,7 +31,7 @@ async def search_index(config: Config) -> AsyncIterator[PostgresIndex]:
     await require_schema(config.search_database_url, config.db_timeout_seconds)
 
     connection_options = options(config.db_timeout_seconds)
-    # A wider graph search recovered six more known articles in the 100k comparison.
+    # This is the smallest tested graph search within one hit of exact at 100k.
     connection_options["options"] += f" -c hnsw.ef_search={HNSW_EF_SEARCH}"
     pool = AsyncConnectionPool[AsyncConnection[tuple[object, ...]]](
         conninfo=config.search_database_url,

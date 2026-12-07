@@ -1,0 +1,209 @@
+{
+  "initial_vectors": 100000,
+  "rate": 20,
+  "cap": 4,
+  "hold_seconds": 20,
+  "vector_candidates": 50,
+  "shared_buffers_mib": 128,
+  "static": {
+    "400": [
+      {
+        "run": 1,
+        "matched": 15,
+        "total": 20,
+        "missed": [
+          "https://www.bbc.co.uk/news/articles/cm782xw1dw56o",
+          "https://www.bbc.co.uk/news/articles/cwvg2vqem094o",
+          "https://www.theregister.com/offbeat/2026/12/05/in-flight-entertainment-chickens-out-halfway-to-doha/5314332",
+          "https://www.theregister.com/ai-and-ml/2026/12/04/researchers-try-and-pin-down-exactly-how-fickle-ai-is-with-its-changing-answers/5314777",
+          "https://www.theregister.com/os-platforms/2026/12/04/good-news-everyone-fortnite-on-linux-is-in-beta/5314701"
+        ],
+        "eval_p95_ms": {
+          "search.parse": 0.010956599999999999,
+          "search.embed": 7.175723549999999,
+          "search.words": 6.585014599999999,
+          "search.vectors": 31.7297372,
+          "search.fuse": 0.2115819,
+          "search.load": 1.087275,
+          "search": 39.70277115
+        },
+        "ok": 400,
+        "busy": 0,
+        "other": 0,
+        "missed_sends": 0,
+        "load_p95_ms": {
+          "search.parse": 0.0141691,
+          "search.embed": 8.269478850000002,
+          "search.words": 4.88219645,
+          "search.vectors": 15.539971449999998,
+          "search.fuse": 0.2581521,
+          "search.load": 3.7879667,
+          "search": 27.432899700000004
+        }
+      },
+      {
+        "run": 2,
+        "ok": 400,
+        "busy": 0,
+        "other": 0,
+        "missed_sends": 0,
+        "load_p95_ms": {
+          "search.parse": 0.0110247,
+          "search.embed": 8.754118100000001,
+          "search.words": 4.74513155,
+          "search.vectors": 15.297514249999999,
+          "search.fuse": 0.2828375,
+          "search.load": 2.19889855,
+          "search": 26.4916726
+        }
+      },
+      {
+        "run": 3,
+        "ok": 400,
+        "busy": 0,
+        "other": 0,
+        "missed_sends": 0,
+        "load_p95_ms": {
+          "search.parse": 0.013633349999999999,
+          "search.embed": 8.8855622,
+          "search.words": 4.9725771000000005,
+          "search.vectors": 16.5304705,
+          "search.fuse": 0.28837500000000005,
+          "search.load": 3.1984631499999994,
+          "search": 28.500105899999998
+        }
+      }
+    ],
+    "800": [
+      {
+        "run": 1,
+        "matched": 17,
+        "total": 20,
+        "missed": [
+          "https://www.bbc.co.uk/news/articles/cm782xw1dw56o",
+          "https://www.bbc.co.uk/news/articles/cwvg2vqem094o",
+          "https://www.theregister.com/offbeat/2026/12/05/in-flight-entertainment-chickens-out-halfway-to-doha/5314332"
+        ],
+        "eval_p95_ms": {
+          "search.parse": 0.0091202,
+          "search.embed": 9.295819400000001,
+          "search.words": 2.7153902,
+          "search.vectors": 40.16883334999999,
+          "search.fuse": 0.13152115,
+          "search.load": 1.5410899,
+          "search": 54.159663099999996
+        },
+        "ok": 400,
+        "busy": 0,
+        "other": 0,
+        "missed_sends": 0,
+        "load_p95_ms": {
+          "search.parse": 0.01158685,
+          "search.embed": 8.3790643,
+          "search.words": 4.673660099999999,
+          "search.vectors": 24.19284725,
+          "search.fuse": 0.2858622,
+          "search.load": 2.4563538499999997,
+          "search": 35.15323895
+        }
+      },
+      {
+        "run": 2,
+        "ok": 400,
+        "busy": 0,
+        "other": 0,
+        "missed_sends": 0,
+        "load_p95_ms": {
+          "search.parse": 0.013171149999999998,
+          "search.embed": 8.41029795,
+          "search.words": 4.71810835,
+          "search.vectors": 23.2267622,
+          "search.fuse": 0.28141815000000003,
+          "search.load": 1.6268018,
+          "search": 32.916033
+        }
+      },
+      {
+        "run": 3,
+        "ok": 400,
+        "busy": 0,
+        "other": 0,
+        "missed_sends": 0,
+        "load_p95_ms": {
+          "search.parse": 0.01387915,
+          "search.embed": 8.86861635,
+          "search.words": 4.84980385,
+          "search.vectors": 25.548360749999997,
+          "search.fuse": 0.28702355,
+          "search.load": 2.0530806,
+          "search": 37.14065415
+        }
+      }
+    ]
+  },
+  "ef_800_with_ingestion": [
+    {
+      "name": "ingesting",
+      "start": 1796655521.59877,
+      "end": 1796655541.636822,
+      "indexed": 158,
+      "server_p95_ms": 48.79807692307692,
+      "vector_backend_samples": {
+        "IO/DataFileRead": 81,
+        "active with no wait event": 170,
+        "IO/DataFileWrite": 2
+      },
+      "offered": 400,
+      "sent": 400,
+      "ok": 400,
+      "busy": 0,
+      "other_errors": 0,
+      "dropped": 0,
+      "busy_client_p95_ms": null,
+      "trace_p95_ms": 39.52
+    },
+    {
+      "name": "ingesting",
+      "start": 1796655542.74115,
+      "end": 1796655562.808154,
+      "indexed": 160,
+      "server_p95_ms": 48.5349025974026,
+      "vector_backend_samples": {
+        "IO/DataFileRead": 87,
+        "active with no wait event": 177,
+        "IO/DataFileWrite": 2
+      },
+      "offered": 401,
+      "sent": 401,
+      "ok": 401,
+      "busy": 0,
+      "other_errors": 0,
+      "dropped": 0,
+      "busy_client_p95_ms": null,
+      "trace_p95_ms": 40.94
+    },
+    {
+      "name": "ingesting",
+      "start": 1796655563.918666,
+      "end": 1796655583.978464,
+      "indexed": 159,
+      "server_p95_ms": 48.870578778135055,
+      "vector_backend_samples": {
+        "active with no wait event": 155,
+        "IO/DataFileRead": 106,
+        "IO/DataFileWrite": 4,
+        "IO/WalSync": 2,
+        "IO/AioIoCompletion": 1,
+        "LWLock/WALWrite": 1
+      },
+      "offered": 401,
+      "sent": 401,
+      "ok": 401,
+      "busy": 0,
+      "other_errors": 0,
+      "dropped": 0,
+      "busy_client_p95_ms": null,
+      "trace_p95_ms": 41.98
+    }
+  ]
+}

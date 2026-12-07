@@ -43,7 +43,7 @@ The [rerun](benchmarks/006-index-priority.json) finished in **35 min 33 s** agai
 
 - **Ingestion and recovery.** The worker made all 100,000 articles searchable in 29 min 34 s, or 56.4 articles per second. That includes the initial polls, queue analysis and recovery. The runner killed the worker with 50,172 articles searchable and one job running. After the kill it took 12 min 43 s to drain the queue. The final check matched every expected URL and found 100,000 current vectors, 100,000 succeeded fetch jobs and 100,000 succeeded index jobs. It found zero duplicates or failed jobs.
 - **Freshness.** The normal one-CPU worker polled every five minutes and the feed released articles at the 100,000-a-day rate. All 70 articles in the first-minute cohort became searchable within ten minutes. The median was 4 min 37 s and the slowest was 5 min 3 s.
-- **Known articles.** The index held all 20 expected URLs. `news eval` returned 6 of them in the top ten for their queries. The recorded baseline is 20 of 20.
+- **Known articles.** The index held all 20 expected URLs. `news eval` returned 6 of them in the top ten for their queries. The recorded baseline was 20 of 20 at the time.
 
 At 20 searches per second, each cap ran three 20-second holds. The table shows the median of each hold's server percentiles for successful searches. The 503 rate is the share of all requests sent. k6 dropped zero sends and recorded zero other errors.
 
@@ -71,11 +71,37 @@ The probe ran the actual FastAPI request handler in the 512 MiB API container. I
 
 Across holds, search p95 ranged from 15.77 to 16.58 ms at HNSW 50, 19.17 to 24.55 ms at HNSW 200, and 253.20 to 324.77 ms with exact search. There were zero missed sends and zero other errors. Exact search spent most of its time scoring vectors for the full index.
 
-Use HNSW 200. It recovered six more expected articles than HNSW 50 and was the closest option below 200 ms. No mode met the one-hit margin and the latency target together. HNSW 200 is three hits short of exact. Exact search reached 18/20 and exceeded the latency target in all three holds. The committed known-item baseline is 20/20.
-
 To repeat the comparison, prepare a disposable 100k index and clone its database. Drop `articles_vectors` on the exact-search copy. Point `NEWS_SEARCH_DATABASE_URL` at the HNSW copy and `NEWS_EXACT_SEARCH_DATABASE_URL` at the exact copy, then run `python -m scripts.bench_search_modes` in the API container.
 
 The real HTTP API then ran HNSW 200 through three k6 holds at 20 searches per second and cap four. A separate copy started with 100,000 vectors. The normal worker processed a five-minute batch from the feed publishing at 100,000 articles a day. The holds observed 150, 161 and 27 new vectors. Successful searches had p95s of 194.2, 184.3 and 160.7 ms. Median hold p50 was 105.3 ms. The API returned 19 busy responses out of 1,202 requests, with zero missed sends or other errors. [HTTP results](benchmarks/006-search-modes-api.json)
+
+A second comparison tried 400 and 800 on the same frozen graph. Both still returned up to 50 vector candidates. It ran three 20-second holds per setting at 20 searches per second without ingestion. The table gives the median of the three hold p95s. [Follow-up results](benchmarks/006-search-ef-followup.json)
+
+| Vector mode | Eval hits | Embed | Words | Vectors | Fuse | Load | Search p95 | 503s |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| HNSW 400 | 15/20 | 8.75 | 4.88 | 15.54 | 0.28 | 3.20 | 27.43 | 0/1,200 |
+| HNSW 800 | 17/20 | 8.41 | 4.72 | 24.19 | 0.29 | 2.05 | 35.15 | 0/1,200 |
+
+Search p95 ranged from 26.49 to 28.50 ms at 400 and 32.92 to 37.14 ms at 800. Three HTTP holds at 800 overlapped 477 new vectors in total. The successful search traces gave p95s of 39.52, 40.94 and 41.98 ms. All 1,202 HTTP requests succeeded. Both experiments used the original 128 MiB cache.
+
+Use HNSW 800. It is the smallest tested value within one hit of exact search and under 200 ms at 20 searches per second. The 100k eval baseline is 17 of 20. Exact search found 18 of 20 and exceeded the latency target in all three holds. The small fixture test still expects all 20 hits.
+
+### Cold search ramp with HNSW 800
+
+The HNSW index took 195 MiB, which exceeded the original 128 MiB of shared buffers. Compose now gives Postgres 384 MiB of shared buffers, one quarter of its existing 1.5 GiB cap. This leaves room for other pages. The ramp recorded 24,999 index block reads into Postgres's cache and 55.1 million hits. These counts include indexing and can include reads served by the operating system cache. Postgres sampled at most 48 MiB of anonymous memory and 301 MiB of shared memory. The cgroup reported no out-of-memory events. [Postgres shared buffers](https://www.postgresql.org/docs/18/runtime-config-resource.html#GUC-SHARED-BUFFERS)
+
+The arm64 Mac had 12 Docker cores and ran k6 v1.3.0. The ramp used a separate copy of the 100,000-vector index. Postgres restarted with empty shared buffers. The operating system's file cache could still hold pages. The API started without a search warmup and kept its cap of four. The local feed published at 100,000 articles a day. The one-CPU worker polled it every five seconds so each timed hold overlapped indexing. The shorter polling interval was only for this ramp. [Runbook](operations.md#repeat-the-search-ramp-on-a-retained-index) · [Raw ramp](benchmarks/006-search-cold-ramp.json)
+
+| Searches/s | Server p50 | Server p95 | 503s | Newly searchable |
+|---:|---:|---:|---:|---:|
+| 10 | 19.0 ms | 49.9 ms | 0/201 | 21 |
+| 20 | 18.2 ms | 35.5 ms | 0/400 | 26 |
+| 30 | 19.7 ms | 46.4 ms | 0/601 | 22 |
+| 40 | 18.0 ms | 30.9 ms | 0/800 | 26 |
+| 60 | 18.1 ms | 32.3 ms | 0/1,201 | 21 |
+| 80 | 18.4 ms | 38.1 ms | 3/1,601 | 23 |
+
+This was one ramp with a 20-second hold at each rate. The API met the 20 searches/s target, and 60/s was the last step with zero 503s. At 80/s all four slots filled on three requests. Those 503s had a 23.8 ms client p95. Successful searches stayed below 200 ms p95 at every step. k6 dropped zero sends and saw no other errors. The earlier HTTP run used HNSW 200, 128 MiB of buffers and a five-minute feed batch, so it measured a different workload and configuration.
 
 ## Step 5: search smoke and known articles
 

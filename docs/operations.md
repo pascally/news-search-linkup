@@ -215,6 +215,7 @@ Open [News ingestion](http://localhost:3000/d/news-ingestion) in Grafana for art
 | `NEWS_OTLP_ENDPOINT` | Empty on the host | OTLP/HTTP destination; empty disables export. Compose uses `http://grafana:4318` |
 | `NEWS_TELEMETRY_EXPORT_SECONDS` | `15` | Interval for span and log batches and metric exports. Tests use `1`. Values must be finite, at least `0.001` seconds and within the platform's thread-wait limit |
 | `NEWS_POSTGRES_MEMORY` | `1536m` | Postgres container memory cap |
+| `NEWS_POSTGRES_SHARED_BUFFERS` | `384MB` | Postgres page cache. The HNSW index took 195 MiB at 100,000 articles |
 | `NEWS_WORKER_MEMORY` | `512m` | Worker and migration memory cap |
 | `NEWS_WORKER_CPUS` | `1` | Worker and migration CPU quota; keep it at or below half the Docker cores |
 | `NEWS_GRAFANA_MEMORY` | `1024m` | LGTM container memory cap |
@@ -297,11 +298,11 @@ Word search requires every normalized word in a plain query. Vector search suppl
 | `NEWS_SEARCH_CONCURRENCY` | `4` | Searches admitted at once in the API process |
 | `NEWS_SEARCH_DATABASE_URL` | `NEWS_DATABASE_URL` | Database used for search reads and startup checks |
 
-Compose points search at its Postgres service unless you set a search database URL. The pool checks each borrowed connection so the API can keep serving after Postgres restarts. The search pool uses `hnsw.ef_search=200` to explore more of the vector graph. Each vector query returns up to 50 candidates. The API loads the pinned model once. The embedding thread and concurrency settings apply independently in each process. Use `docker compose exec api news doctor --search` to check the search database and model. [Vector comparison](benchmarks.md#search-sanity-check-at-100000-articles)
+Compose points search at its Postgres service unless you set a search database URL. The pool checks each borrowed connection so the API can keep serving after Postgres restarts. The search pool uses `hnsw.ef_search=800` to explore the vector graph. Each vector query returns up to 50 candidates. The API loads the pinned model once. The embedding thread and concurrency settings apply independently in each process. Use `docker compose exec api news doctor --search` to check the search database and model. [Vector comparison](benchmarks.md#search-sanity-check-at-100000-articles)
 
 In Grafana, find the search trace with `{ resource.service.name = "news-api" && name = "search" }`. Query `news_search_duration_seconds_count` or the histogram buckets for durations by outcome. The buckets include 100 ms and 200 ms, the two latency targets. Filter by `job="news-api"` for server latency. CLI searches report under `news-cli`. Rejected requests do not start a search trace. Stage failures are logged in the trace and clients receive a generic error.
 
-`news eval` reads `eval/queries.csv` and `eval/baseline.json` from the repository directory. Use it against a database containing the saved evaluation articles. The [evaluation integration check](../eval/README.md) seeds a disposable database through the worker and runs the command. Step 6 measures performance and checks relevance on the larger corpus.
+`news eval` reads `eval/queries.csv` and `eval/baseline.json` from the repository directory. On the 100,000-article corpus the command passes at 17 hits out of 20. The integration test seeds the 36 saved articles through the worker and expects all 20 hits. [Evaluation corpus](../eval/README.md)
 
 ## Prepare the benchmark corpus
 
@@ -337,3 +338,25 @@ uv run --offline --no-sync news bench --output build/step6-measurement.json
 Allow 58 minutes from setup through cleanup. The command starts a disposable Compose project with fresh volumes and loopback ports. It gives the replay worker half the Docker cores, keeps the memory caps, and uses the frozen feeds on the local network. The first worker queues the bulk jobs through RSS. The runner analyzes the queue, then starts the regular worker. Both steps count toward the replay time. At two minutes it uses the drain rate to check whether there is time for recovery and the steady tests. An early stop saves a partial report and removes the benchmark stack.
 
 If the replay completes, the command switches to the normal one-CPU worker, releases the reserved articles at the daily target rate and keeps five-minute polls. It rotates search caps of 1, 2 and 4 for three holds per cap. Server latency comes from the API histogram after removing warmup requests. The report also records 503s, other errors, missed sends, and how many articles became searchable during each hold. The freshness check polls for committed vectors once a second. The command samples process memory and records trace counts, Grafana CPU and Tempo disk use before and after the replay run.
+
+### Repeat the search ramp on a retained index
+
+Use the retained benchmark project and its mounted corpus and phase directories. Build the current app image as `news-search:bench`. Stop any worker using the 100k database. The commands below stop the API, copy the database and restart Postgres with empty shared buffers.
+
+```sh
+export NEWS_BENCH_CORPUS="$PWD/build/newswire-corpus"
+export NEWS_BENCH_PHASE="$PWD/build/pr10-search-phase"
+bench_compose() {
+  docker compose --env-file /dev/null -p news-pr10-search -f compose.yaml -f compose.bench.yaml "$@"
+}
+bench_compose stop api
+bench_compose exec -T postgres createdb -U news -T news news_ramp
+bench_compose up -d --wait --no-deps --force-recreate postgres
+uv run --offline --no-sync python -m scripts.bench_search_ramp \
+  --project news-pr10-search --corpus "$NEWS_BENCH_CORPUS" \
+  --phase "$NEWS_BENCH_PHASE" --database news_ramp \
+  --output build/search-ramp.json
+bench_compose up -d --wait --no-deps --force-recreate api
+```
+
+The runner starts a fresh API without a search warmup and times 20 seconds at each rate. The one-CPU worker polls every five seconds so each hold overlaps new embeddings from the paced feed. The runner stops that worker when the ramp ends. The last Compose command points the API back at the frozen index.

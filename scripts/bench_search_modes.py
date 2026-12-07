@@ -166,6 +166,8 @@ async def compare(config: Config, exact_url: str) -> dict[str, list[dict[str, ob
     modes = [
         Mode("hnsw_50", config.search_database_url, 50),
         Mode("hnsw_200", config.search_database_url, 200),
+        Mode("hnsw_400", config.search_database_url, 400),
+        Mode("hnsw_800", config.search_database_url, 800),
         Mode("exact", exact_url, 50),
     ]
     for mode in modes:
@@ -185,7 +187,7 @@ async def compare(config: Config, exact_url: str) -> dict[str, list[dict[str, ob
         build_embedder, config.model_dir, threads=1, concurrency=1
     )
     results: dict[str, list[dict[str, object]]] = {mode.name: [] for mode in modes}
-    for turn in range(len(modes)):
+    for turn in range(3):
         for mode in modes[turn:] + modes[:turn]:
             LOGGER.info("Measuring %s at %s searches per second", mode.name, RATE)
             results[mode.name].append(
