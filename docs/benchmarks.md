@@ -57,6 +57,26 @@ Cap four missed the 200 ms p95 target at the first ramp step, 10 requests per se
 
 Peak sampled anonymous memory was 397 MiB for the worker, 239 MiB for the API, 139 MiB for Postgres and 670 MiB for Grafana. The collector accepted 709,047 spans with zero refused spans or failed exports. Tempo grew by about 331 MiB. The Grafana container used 3,158 CPU-seconds between the before and after samples.
 
+### Search sanity check at 100,000 articles
+
+The retained Compose stack rebuilt the same 100,000 articles in 30 min 26 s. Both HNSW settings used the same graph. The exact-search database was a copy of that database with `articles_vectors` removed. The probe checked the query plans before taking timings. Word search used `websearch_to_tsquery` for all three modes. [Raw comparison](benchmarks/006-search-modes.json)
+
+The probe ran the actual FastAPI request handler in the 512 MiB API container. It admitted up to four searches and embedded one query at a time. Each mode ran the 20 eval queries and three 20-second holds at 20 searches per second. The holds used the same queries and rotated mode order. The table gives the median of the three hold p95s in milliseconds.
+
+| Vector mode | Eval hits | Embed | Words | Vectors | Fuse | Load | Search p95 | 503s |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| HNSW 50 | 9/20 | 8.60 | 3.90 | 6.17 | 0.30 | 1.51 | 16.18 | 0/1,200 |
+| HNSW 200 | 15/20 | 8.50 | 2.75 | 9.89 | 0.28 | 1.99 | 19.91 | 0/1,200 |
+| Exact | 18/20 | 9.60 | 11.30 | 246.56 | 0.25 | 6.93 | 263.85 | 297/1,200 |
+
+Across holds, search p95 ranged from 15.77 to 16.58 ms at HNSW 50, 19.17 to 24.55 ms at HNSW 200, and 253.20 to 324.77 ms with exact search. There were zero missed sends and zero other errors. Exact search spent most of its time scoring vectors for the full index.
+
+Use HNSW 200. It recovered six more expected articles than HNSW 50 and was the closest option below 200 ms. No mode met the one-hit margin and the latency target together. HNSW 200 is three hits short of exact. Exact search reached 18/20 and exceeded the latency target in all three holds. The committed known-item baseline is 20/20.
+
+To repeat the comparison, prepare a disposable 100k index and clone its database. Drop `articles_vectors` on the exact-search copy. Point `NEWS_SEARCH_DATABASE_URL` at the HNSW copy and `NEWS_EXACT_SEARCH_DATABASE_URL` at the exact copy, then run `python -m scripts.bench_search_modes` in the API container.
+
+The real HTTP API then ran HNSW 200 through three k6 holds at 20 searches per second and cap four. A separate copy started with 100,000 vectors. The normal worker processed a five-minute batch from the feed publishing at 100,000 articles a day. The holds observed 150, 161 and 27 new vectors. Successful searches had p95s of 194.2, 184.3 and 160.7 ms. Median hold p50 was 105.3 ms. The API returned 19 busy responses out of 1,202 requests, with zero missed sends or other errors. [HTTP results](benchmarks/006-search-modes-api.json)
+
 ## Step 5: search smoke and known articles
 
 The Compose smoke check ran one search for `Europa Clipper` against the 16 indexed saved-response variants. The API returned ten distinct articles. Grafana received all seven search spans and the API instance's 200 ms histogram bucket. The script sampled peak anonymous API memory at 246,689,792 bytes, about 235 MiB, under the 512 MiB cap. Reproduce with `make check-stack` on the fixture stack. The local Docker host exposed 12 cores.
