@@ -58,22 +58,12 @@ class PostgresIndex:
             rows = await (
                 await connection.execute(
                     """
-                    WITH search_terms AS MATERIALIZED (
-                        SELECT array_agg(term) AS terms,
-                               string_agg(term::text, ' | ')::tsquery AS any_term
-                        FROM (
-                            -- Serialize each normalized word as a quoted literal.
-                            SELECT array_to_tsvector(ARRAY[word])::text::tsquery AS term
-                            FROM unnest(tsvector_to_array(to_tsvector('english', %s))) AS words(word)
-                        ) AS query_words
-                    )
                     SELECT id
-                    FROM articles CROSS JOIN search_terms
-                    WHERE word_index @@ any_term
-                    ORDER BY (
-                        SELECT count(*) FROM unnest(terms) AS query_words(term)
-                        WHERE word_index @@ term
-                    ) DESC, id
+                    FROM articles CROSS JOIN (
+                        SELECT replace(plainto_tsquery('english', %s)::text, ' & ', ' | ')::tsquery AS q
+                    ) AS query
+                    WHERE word_index @@ q
+                    ORDER BY ts_rank_cd(word_index, q) DESC, id
                     LIMIT %s
                     """,
                     (text, limit),

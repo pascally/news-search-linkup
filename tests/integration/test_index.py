@@ -361,8 +361,8 @@ def test_ranked_candidates_respect_order_and_limit(database: str) -> None:
         async with storing(database) as store:
             for number, (title, body) in enumerate(
                 (
-                    ("Weather", "weather weather weather"),
                     ("Space", "weather weather sky"),
+                    ("Weather", "weather weather weather"),
                     ("Ocean", "weather clouds"),
                 )
             ):

@@ -21,7 +21,7 @@ Make `GET /search?q=...` and `news search "..."` share one pipeline so their beh
 
 Candidates. Ask Postgres for the 50 best matches by words and the 50 closest by meaning, then keep the top 10 after merging. Taking 50 rather than 10 lets an article that ranks fairly well in both lists, without being top 10 in either, still win. 50 is a starting guess. Run the two queries one after the other: each takes milliseconds, so running them in parallel would add code for almost no gain.
 
-Word search includes articles that match any query word after Postgres normalizes the words and drops filler words. Articles that match more distinct query words rank higher. This lets a paraphrase match an article even when it shares only part of its wording.
+Word search includes articles that match any query word after Postgres normalizes the words and drops filler words. This lets a paraphrase match an article even when it shares only part of its wording. Postgres ranks the matches with its built-in text search score and breaks ties by article ID.
 
 Merging. Combine the two lists with reciprocal rank fusion: an article scores 1 / (60 + its position) in each list it appears in, and the scores are added, so articles found by both methods come first. The 60 stops first place from dominating: being 5th in both lists beats being 1st in only one. It is the standard default, and we don't tune it. Equal scores are ordered by article ID, so the same query always returns the same order.
 

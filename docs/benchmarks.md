@@ -8,6 +8,8 @@ The Compose smoke check ran one search for `Europa Clipper` against the 16 index
 
 The offline evaluation used 36 saved news excerpts and 20 paraphrases. `news eval` found 20 of 20 expected URLs in its top ten. On the same corpus, the word search returned candidates for all 20 queries after switching to any-word matching. It had returned candidates for none when it required every word. The count uses the same word search method and 50-candidate limit as the API. The integration test seeds and removes a disposable database. See [the corpus notes](../eval/README.md).
 
+After switching to the built-in Postgres ranking, all 20 queries still returned word candidates and `news eval` still found all 20 expected URLs in the top ten.
+
 These are one smoke search and one deterministic relevance check. Step 6 measures latency and throughput under load.
 
 ## Step 4: embedding capacity gate
