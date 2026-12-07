@@ -319,3 +319,15 @@ curl -fsS http://127.0.0.1:8080/feeds/0.xml -o /tmp/newswire-feed.xml
 ```
 
 Eight RSS feeds list the 100,000 bulk articles. Their links use `corpus-0` through `corpus-7` on port 8080. The benchmark will point those hostnames at the local server inside Compose, so the existing worker can treat them as eight sites. The 1,000 articles in `steady-urls.txt` have local pages and are reserved for the later timed release.
+
+## Run the benchmark
+
+With k6 v1.3.0 installed and the corpus prepared, run from the repository root:
+
+```sh
+uv run --offline --no-sync news bench --output build/step6-measurement.json
+```
+
+Allow 58 minutes from setup through cleanup. The command starts a disposable Compose project with fresh volumes and loopback ports. It gives the replay worker half the Docker cores, keeps the memory caps, and uses the frozen feeds on the local network. At two minutes it checks whether the rate leaves time for recovery and the steady tests. An early stop saves a partial report and removes the benchmark stack.
+
+If the replay completes, the command switches to the normal one-CPU worker, releases the reserved articles at the daily target rate and keeps five-minute polls. It rotates search caps of 1, 2 and 4 for three holds per cap. Server latency comes from the API histogram after removing warmup requests. The report also records 503s, other errors, missed sends, and how many articles became searchable during each hold. The freshness check polls for committed vectors once a second. The command samples process memory and records trace counts, Grafana CPU and Tempo disk use before and after the replay run.

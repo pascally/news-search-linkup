@@ -9,10 +9,18 @@ from contextlib import closing
 from html import escape
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from time import time
 from typing import cast
 from urllib.parse import urlsplit
 
+from news_search.wiring.bench_runtime import SECONDS_PER_ARTICLE
 from scripts.prepare_corpus import FAKE_SITE_COUNT, CorpusPlan
+
+
+def released_articles(elapsed: float, available: int) -> int:
+    if elapsed < 0:
+        return 0
+    return min(available, int(elapsed / SECONDS_PER_ARTICLE) + 1)
 
 
 def article_page(title: str, body: str, canonical: str) -> str:
@@ -23,14 +31,28 @@ def article_page(title: str, body: str, canonical: str) -> str:
 
 
 class CorpusServer(ThreadingHTTPServer):
-    def __init__(self, address: tuple[str, int], bundle: Path) -> None:
+    def __init__(
+        self, address: tuple[str, int], bundle: Path, steady_start: Path | None = None
+    ) -> None:
         database = bundle / "articles.sqlite"
         if not database.is_file():
             raise ValueError(f"Missing prepared corpus database: {database}")
         plan = cast(CorpusPlan, json.loads((bundle / "manifest.json").read_bytes()))
         self.database = f"{database.resolve().as_uri()}?mode=ro"
         self.bulk_count = plan["bulk_count"]
+        self.steady_count = plan["steady_count"]
+        self.steady_start = steady_start
+        self.etag = plan["bulk_urls_sha256"]
         super().__init__(address, CorpusHandler)
+
+    def released(self) -> int:
+        if self.steady_start is None:
+            return 0
+        try:
+            started = float(self.steady_start.read_text())
+        except FileNotFoundError:
+            return 0
+        return released_articles(time() - started, self.steady_count)
 
 
 class CorpusHandler(BaseHTTPRequestHandler):
@@ -46,28 +68,42 @@ class CorpusHandler(BaseHTTPRequestHandler):
         server = cast(CorpusServer, self.server)
         with closing(sqlite3.connect(server.database, uri=True)) as connection:
             if feed is not None and int(feed[1]) < FAKE_SITE_COUNT:
-                self.feed(connection, int(feed[1]), server.bulk_count)
+                lane = int(feed[1])
+                rows = connection.execute(
+                    "SELECT fetch_url, title FROM articles WHERE lane = ? AND id <= ? ORDER BY id",
+                    (lane, server.bulk_count),
+                )
+                self.feed(path, rows, f'"{server.etag}-{lane}"')
+                return
+            if path == "/steady.xml":
+                released = server.released()
+                rows = connection.execute(
+                    "SELECT fetch_url, title FROM articles WHERE id > ? AND id <= ? ORDER BY id",
+                    (server.bulk_count, server.bulk_count + released),
+                )
+                self.feed(path, rows, f'"{server.etag}-steady-{released}"')
                 return
             if page is not None:
                 self.article(connection, int(page[1]))
                 return
         self.send_error(404)
 
-    def feed(self, connection: sqlite3.Connection, lane: int, bulk_count: int) -> None:
-        rows = connection.execute(
-            "SELECT fetch_url, title FROM articles WHERE lane = ? AND id <= ? ORDER BY id",
-            (lane, bulk_count),
-        )
+    def feed(self, path: str, rows: sqlite3.Cursor, etag: str) -> None:
+        if self.headers.get("If-None-Match") == etag:
+            self.send_response(304)
+            self.send_header("ETag", etag)
+            self.end_headers()
+            return
         items = "".join(
             f"<item><title>{escape(title)}</title><link>{escape(url)}</link></item>"
             for url, title in rows
         )
         feed = f"""<?xml version="1.0" encoding="UTF-8"?>
-<rss version="2.0"><channel><title>Newswire replay {lane}</title>
-<link>http://corpus-{lane}:8080/feeds/{lane}.xml</link><description>Saved news</description>
+<rss version="2.0"><channel><title>Newswire replay</title>
+<link>http://{escape(self.headers.get("Host", "corpus-0:8080"))}{path}</link><description>Saved news</description>
 {items}</channel></rss>
 """
-        self.send_text("application/rss+xml", feed)
+        self.send_text("application/rss+xml", feed, etag=etag)
 
     def article(self, connection: sqlite3.Connection, article_id: int) -> None:
         row = connection.execute(
@@ -80,11 +116,13 @@ class CorpusHandler(BaseHTTPRequestHandler):
         title, body, canonical = row
         self.send_text("text/html", article_page(title, body, canonical))
 
-    def send_text(self, media_type: str, text: str) -> None:
+    def send_text(self, media_type: str, text: str, *, etag: str | None = None) -> None:
         content = text.encode()
         self.send_response(200)
         self.send_header("Content-Type", f"{media_type}; charset=utf-8")
         self.send_header("Content-Length", str(len(content)))
+        if etag is not None:
+            self.send_header("ETag", etag)
         self.end_headers()
         self.wfile.write(content)
 
@@ -96,9 +134,14 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("bundle", type=Path, help="Directory from prepare_corpus")
     parser.add_argument("--host", default="127.0.0.1", help="Listen on this address")
+    parser.add_argument(
+        "--steady-start-file",
+        type=Path,
+        help="Unix time to start releasing new articles",
+    )
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(message)s")
-    with CorpusServer((args.host, 8080), args.bundle) as server:
+    with CorpusServer((args.host, 8080), args.bundle, args.steady_start_file) as server:
         logging.getLogger(__name__).info(
             "Serving frozen corpus on %s:8080 across %s RSS feeds",
             args.host,

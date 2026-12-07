@@ -8,6 +8,23 @@ One section per measurement, written when a question needs a number. Each record
 
 **Limits of the replay.** The Newswire articles date from 1878 to 1930 and have a median of 133 words. We take the first qualifying articles in each year's cached slice, require at least 50 words, and serve them as plain pages. Short, plain pages can make ingestion faster than on modern news. Word search can be faster when a query matches fewer articles. The modern eval articles stand out among the historical ones, which makes the known-item check easier. The crash check detects lost and duplicated articles. Recovery time and freshness depend on the workload. The cap comparison uses the same workload for caps of 1, 2 and 4.
 
+### Full replay stopped before the rate check
+
+On December 7, 2026, two attempts replayed the same frozen bundle on the arm64 Mac with 12 Docker cores. Both started with an empty database. The worker had six CPUs, six concurrent embeddings, a 512 MiB memory cap and a 1 ms minimum delay per site. The API load driver was k6 v1.3.0. The estimate was 58 minutes per run, including setup and cleanup. To reproduce, follow the [benchmark runbook](operations.md#run-the-benchmark).
+
+| Attempt | Total time | Articles stored at last sample | Searchable | Queued jobs | Peak worker process memory |
+|---|---:|---:|---:|---:|---:|
+| [First](benchmarks/006-initial.json) | 97 s | 1 | 0 | 100,000 | 329 MiB |
+| [With failure logs](benchmarks/006-retry.json) | 88 s | 0 | 0 | 100,000 | 325 MiB |
+
+Both workers exited with code 1 before the two-minute rate check. Docker reported no out-of-memory kill. The retry logs show a database error while Procrastinate was claiming a job in `procrastinate_fetch_job_v2`. The retained log starts inside the traceback and leaves the original Postgres error unresolved. The last progress samples were about 41 seconds after worker launch.
+
+The replay stopped before halfway, so crash recovery and full-pipeline throughput remain unmeasured. Freshness, full-index eval, search latency, the 20 requests per second cap comparison and the search breaking point also remain unmeasured.
+
+The retry reported 35 received spans and zero refused spans or failed exports. Tempo grew from 24 to 220 KiB. Grafana used 70.3 CPU-seconds between those samples. This is the whole Grafana container during the failed replay. Sampled peak anonymous memory across both attempts was 71 MiB for Postgres, 436 MiB for Grafana and 53 MiB for the corpus server. The API did not start.
+
+A separate wiring check used 96 bulk articles and a small reserved feed. All 96 had current vectors and one completed job at each stage. The paced feed added six searchable articles. k6 returned 10 successful searches, matching 10 new observations in the API histogram. This check covers the local feed, database and measurement path on a small index.
+
 ## Step 5: search smoke and known articles
 
 The Compose smoke check ran one search for `Europa Clipper` against the 16 indexed saved-response variants. The API returned ten distinct articles. Grafana received all seven search spans and the API instance's 200 ms histogram bucket. The script sampled peak anonymous API memory at 246,689,792 bytes, about 235 MiB, under the 512 MiB cap. Reproduce with `make check-stack` on the fixture stack. The local Docker host exposed 12 cores.

@@ -1,0 +1,34 @@
+services:
+  postgres:
+    ports: !override
+      - target: 5432
+        host_ip: 127.0.0.1
+  migrate:
+    image: news-search:bench
+  worker:
+    image: news-search:bench
+    restart: "no"
+    depends_on:
+      corpus: {condition: service_started}
+  api:
+    image: news-search:bench
+    environment:
+      NEWS_TELEMETRY_EXPORT_SECONDS: "1"
+    ports: !override
+      - target: 8000
+        host_ip: 127.0.0.1
+  grafana:
+    ports: !override
+      - target: 3000
+        host_ip: 127.0.0.1
+  corpus:
+    image: news-search:bench
+    entrypoint: [python, -m, scripts.serve_corpus]
+    command: [/corpus, --host, 0.0.0.0, --steady-start-file, /phase/start]
+    volumes:
+      - ${NEWS_BENCH_CORPUS:?Set the frozen corpus path}:/corpus:ro
+      - ${NEWS_BENCH_PHASE:?Set the benchmark phase directory}:/phase:ro
+    mem_limit: 128m
+    networks:
+      default:
+        aliases: [corpus-0, corpus-1, corpus-2, corpus-3, corpus-4, corpus-5, corpus-6, corpus-7]

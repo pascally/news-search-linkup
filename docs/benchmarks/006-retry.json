@@ -1,0 +1,80 @@
+{
+  "started_at": "2026-12-07T11:29:04.061058+00:00",
+  "host": "macOS-26.7.3-arm64-arm-64bit-Mach-O",
+  "docker_cores": 12,
+  "host_load_at_start": [
+    6.06787109375,
+    6.15625,
+    6.13232421875
+  ],
+  "k6": "k6 v1.3.0 (commit/devel, go1.25.1, darwin/arm64)",
+  "corpus_revision": "e6c55987e4124d51d64cde4ee4713feac6f942ef",
+  "resources": {
+    "worker": {
+      "anon_peak_bytes": 340955136,
+      "samples": 8
+    },
+    "api": {
+      "anon_peak_bytes": 0,
+      "samples": 0
+    },
+    "postgres": {
+      "anon_peak_bytes": 74383360,
+      "samples": 10
+    },
+    "grafana": {
+      "anon_peak_bytes": 450629632,
+      "samples": 10
+    },
+    "corpus": {
+      "anon_peak_bytes": 55775232,
+      "samples": 10
+    }
+  },
+  "status": "stopped",
+  "trace_volume_before_replay": {
+    "receiver_accepted_spans": 0,
+    "receiver_refused_spans": 0,
+    "exporter_send_failed_spans": 0,
+    "tempo_disk_kib": 24,
+    "grafana_cpu_usec": 10954707
+  },
+  "replay_settings": {
+    "worker_cpus": 6.0,
+    "embedding_concurrency": 6,
+    "fetch_min_delay_seconds": 0.001
+  },
+  "replay_progress": {
+    "stored": 0,
+    "searchable": 0,
+    "queued": 100000,
+    "running": 0,
+    "failed": 0,
+    "elapsed_seconds": 41.13664279191289
+  },
+  "replay_worker_state": {
+    "Status": "exited",
+    "Running": false,
+    "ExitCode": 1,
+    "OOMKilled": false,
+    "Error": "",
+    "FinishedAt": "2026-12-07T11:30:16.711711097Z"
+  },
+  "reason": "The replay worker stopped with exit code 1; OOMKilled=False",
+  "trace_volume": {
+    "receiver_accepted_spans": 35,
+    "receiver_refused_spans": 0,
+    "exporter_send_failed_spans": 0,
+    "tempo_disk_kib": 220,
+    "grafana_cpu_usec": 81285660
+  },
+  "recent_service_logs": "worker-1    |   File \"/app/.venv/lib/python3.14/site-packages/procrastinate/app.py\", line 358, in run_worker_async\nworker-1    |     await worker.run()\nworker-1    |   File \"/app/.venv/lib/python3.14/site-packages/procrastinate/worker.py\", line 498, in run\nworker-1    |     await asyncio.shield(loop_task)\nworker-1    |   File \"/app/.venv/lib/python3.14/site-packages/procrastinate/worker.py\", line 747, in _run_loop\nworker-1    |     await self._fetch_and_process_jobs()\nworker-1    |   File \"/app/.venv/lib/python3.14/site-packages/procrastinate/worker.py\", line 399, in _fetch_and_process_jobs\nworker-1    |     job = await self._fetch_job()\nworker-1    |           ^^^^^^^^^^^^^^^^^^^^^^^\nworker-1    |   File \"/app/.venv/lib/python3.14/site-packages/procrastinate/worker.py\", line 468, in _fetch_job\npostgres-1  | \t                                    -- Workers fetching as a 'mutex' job becomes due can disagree on this, as now() differs\npostgres-1  | \t                                    -- per transaction, and pick two jobs sharing a lock: procrastinate_jobs_lock_idx_v1\npostgres-1  | \t                                    -- then refuses the second one, which the caller treats as finding no job.\npostgres-1  | \t                                    (\npostgres-1  | \t                                        other_jobs.status = 'todo'\npostgres-1  | \t                                        AND (\npostgres-1  | \t                                            other_jobs.lock_mode = 'ordered'\npostgres-1  | \t                                            OR other_jobs.scheduled_at IS NULL\npostgres-1  | \t                                            OR other_jobs.scheduled_at <= now()\npostgres-1  | \t                                        )\npostgres-1  | \t                                        AND (\npostgres-1  | \t                                            other_jobs.priority > jobs.priority\npostgres-1  | \t                                            OR (\npostgres-1  | \t                                            other_jobs.priority = jobs.priority\npostgres-1  | \t                                            AND other_jobs.id < jobs.id\npostgres-1  | \t                                            )\npostgres-1  | \t                                        )\npostgres-1  | \t                                    )\npostgres-1  | \t                                )\nworker-1    |     return fetch_task.result()\npostgres-1  | \t                    )\npostgres-1  | \t                )\npostgres-1  | \t                AND jobs.status = 'todo'\npostgres-1  | \t                AND (target_queue_names IS NULL OR jobs.queue_name = ANY( target_queue_names ))\npostgres-1  | \t                AND (jobs.scheduled_at IS NULL OR jobs.scheduled_at <= now())\npostgres-1  | \t            ORDER BY jobs.priority DESC, jobs.id ASC LIMIT 1\npostgres-1  | \t            FOR UPDATE OF jobs SKIP LOCKED\npostgres-1  | \t    )\npostgres-1  | \t    UPDATE procrastinate_jobs\npostgres-1  | \t        SET status = 'doing', worker_id = p_worker_id\npostgres-1  | \t        FROM candidate\npostgres-1  | \t        WHERE procrastinate_jobs.id = candidate.id\npostgres-1  | \t        RETURNING procrastinate_jobs.*\"\npostgres-1  | \tPL/pgSQL function procrastinate_fetch_job_v2(character varying[],bigint) line 5 at SQL statement\nworker-1    |            ~~~~~~~~~~~~~~~~~^^\nworker-1    |   File \"/app/.venv/lib/python3.14/site-packages/procrastinate/manager.py\", line 231, in fetch_job\nworker-1    |     row = await self.connector.execute_query_one_async(\nworker-1    |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nworker-1    |         query=sql.queries[\"fetch_job\"], queues=queues, worker_id=worker_id\nworker-1    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nworker-1    |     )\nworker-1    |     ^\npostgres-1  | 2026-12-07 11:30:16.534 UTC [142] STATEMENT:  SELECT id, status, task_name, priority, lock, lock_mode, queueing_lock, args, scheduled_at, queue_name, attempts, worker_id\npostgres-1  | \t    FROM procrastinate_fetch_job_v2($1::varchar[], $2);\nworker-1    |   File \"/usr/local/lib/python3.14/contextlib.py\", line 100, in inner\nworker-1    |     async with self._recreate_cm():\nworker-1    |                ~~~~~~~~~~~~~~~~~^^\nworker-1    |   File \"/usr/local/lib/python3.14/contextlib.py\", line 235, in __aexit__\nworker-1    |     await self.gen.athrow(value)\nworker-1    |   File \"/app/.venv/lib/python3.14/site-packages/procrastinate/psycopg_connector.py\", line 52, in wrap_exceptions\nworker-1    |     with sync_psycopg_connector.wrap_exceptions():\nworker-1    |          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^\nworker-1    |   File \"/usr/local/lib/python3.14/contextlib.py\", line 162, in __exit__\nworker-1    |     self.gen.throw(value)\nworker-1    |     ~~~~~~~~~~~~~~^^^^^^^\nworker-1    |   File \"/app/.venv/lib/python3.14/site-packages/procrastinate/sync_psycopg_connector.py\", line 33, in wrap_exceptions\nworker-1    |     raise exceptions.ConnectorException from exc\nworker-1    | procrastinate.exceptions.ConnectorException: \nworker-1    | Database error.\nworker-1    |",
+  "elapsed_seconds": 88.2075887080282,
+  "memory_caps_bytes": {
+    "worker": 536870912,
+    "api": 536870912,
+    "postgres": 1610612736,
+    "grafana": 1073741824,
+    "corpus": 134217728
+  }
+}

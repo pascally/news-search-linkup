@@ -12,11 +12,11 @@ Five numbers a user would notice. They are estimates until the final end-to-end 
 
 | What | Target | How it is checked | Status |
 |---|---|---|---|
-| Response time | p95 under 200 ms, p50 around 100 ms | Server side, with 100k articles indexed | estimated |
-| Search load | The response-time target holds at 20 searches a second with ingestion running; report the rate where it breaks | Load test ramping up the rate; overload returns errors quickly instead of piling up | estimated |
-| Freshness | 95% of articles searchable within 10 min of appearing in their feed | Feeds polled every 5 min | estimated |
-| Ingestion | 100k articles a day | Replay of a saved corpus: live feeds supply far fewer | estimated |
-| Reliability | A crash loses nothing and duplicates nothing | At scale: kill the worker halfway through a replay of the saved corpus, restart, compare with the expected list, and report the time to drain | — |
+| Response time | p95 under 200 ms, p50 around 100 ms | Server side, with 100k articles indexed | Unmeasured. Replay stopped before the API started. |
+| Search load | The response-time target holds at 20 searches a second with ingestion running; report the rate where it breaks | Load test ramping up the rate; overload returns errors quickly instead of piling up | Unmeasured. Replay stopped before the cap tests. |
+| Freshness | 95% of articles searchable within 10 min of appearing in their feed | Feeds polled every 5 min | Unmeasured. Replay stopped before the timed release. |
+| Ingestion | 100k articles a day | Replay of a saved corpus: live feeds supply far fewer | Worker exited before the rate check with 0 searchable articles. |
+| Reliability | A crash loses nothing and duplicates nothing | At scale: kill the worker halfway through a replay of the saved corpus, restart, compare with the expected list, and report the time to drain | Unmeasured at scale. Replay stopped before the restart check. |
 
 ### Resource budgets
 
