@@ -6,7 +6,7 @@ One section per measurement, written when a question needs a number. Each record
 
 The Compose smoke check ran one search for `Europa Clipper` against the 16 indexed saved-response variants. The API returned ten distinct articles. Grafana received all seven search spans and the API instance's 200 ms histogram bucket. The script sampled peak anonymous API memory at 246,689,792 bytes, about 235 MiB, under the 512 MiB cap. Reproduce with `make check-stack` on the fixture stack. The local Docker host exposed 12 cores.
 
-The offline evaluation used 36 saved news excerpts and 20 paraphrases. `news eval` found 20 of 20 expected URLs in its top ten. The integration test seeds and removes a disposable database. See [the corpus notes](../eval/README.md).
+The offline evaluation used 36 saved news excerpts and 20 paraphrases. `news eval` found 20 of 20 expected URLs in its top ten. On the same corpus, the word search returned candidates for all 20 queries after switching to any-word matching. It had returned candidates for none when it required every word. The count uses the same word search method and 50-candidate limit as the API. The integration test seeds and removes a disposable database. See [the corpus notes](../eval/README.md).
 
 These are one smoke search and one deterministic relevance check. Step 6 measures latency and throughput under load.
 

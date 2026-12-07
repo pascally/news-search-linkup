@@ -57,7 +57,25 @@ class PostgresIndex:
         async with self.pool.connection() as connection:
             rows = await (
                 await connection.execute(
-                    "SELECT id FROM articles, websearch_to_tsquery('english', %s) q WHERE word_index @@ q ORDER BY ts_rank_cd(word_index, q) DESC, id LIMIT %s",
+                    """
+                    WITH search_terms AS MATERIALIZED (
+                        SELECT array_agg(term) AS terms,
+                               string_agg(term::text, ' | ')::tsquery AS any_term
+                        FROM (
+                            -- Serialize each normalized word as a quoted literal.
+                            SELECT array_to_tsvector(ARRAY[word])::text::tsquery AS term
+                            FROM unnest(tsvector_to_array(to_tsvector('english', %s))) AS words(word)
+                        ) AS query_words
+                    )
+                    SELECT id
+                    FROM articles CROSS JOIN search_terms
+                    WHERE word_index @@ any_term
+                    ORDER BY (
+                        SELECT count(*) FROM unnest(terms) AS query_words(term)
+                        WHERE word_index @@ term
+                    ) DESC, id
+                    LIMIT %s
+                    """,
                     (text, limit),
                 )
             ).fetchall()

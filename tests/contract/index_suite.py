@@ -25,5 +25,8 @@ async def check_ranked_lists(
         assert await index.write(article_id, expected_hash, vector)
     assert await index.words("weather", limit=3) == ids
     assert await index.words("weather", limit=2) == ids[:2]
+    assert await index.words("the WEATHER sky sky", limit=3) == (ids[1], ids[0], ids[2])
+    assert await index.words("sky clouds clouds", limit=1) == (ids[1],)
+    assert await index.words("the and ?!", limit=3) == ()
     assert await index.nearest(vectors[0], limit=3) == ids
     assert await index.nearest(vectors[0], limit=2) == ids[:2]

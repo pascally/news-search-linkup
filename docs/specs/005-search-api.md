@@ -21,6 +21,8 @@ Make `GET /search?q=...` and `news search "..."` share one pipeline so their beh
 
 Candidates. Ask Postgres for the 50 best matches by words and the 50 closest by meaning, then keep the top 10 after merging. Taking 50 rather than 10 lets an article that ranks fairly well in both lists, without being top 10 in either, still win. 50 is a starting guess. Run the two queries one after the other: each takes milliseconds, so running them in parallel would add code for almost no gain.
 
+Word search includes articles that match any query word after Postgres normalizes the words and drops filler words. Articles that match more distinct query words rank higher. This lets a paraphrase match an article even when it shares only part of its wording.
+
 Merging. Combine the two lists with reciprocal rank fusion: an article scores 1 / (60 + its position) in each list it appears in, and the scores are added, so articles found by both methods come first. The 60 stops first place from dominating: being 5th in both lists beats being 1st in only one. It is the standard default, and we don't tune it. Equal scores are ordered by article ID, so the same query always returns the same order.
 
 Load result fields in one query to avoid a call per article. Keep the merged order so loading preserves the ranking. Return a JSON array with `title`, canonical `url` and UTC `first_seen_at`, using null for missing titles and `[]` for an empty index, so clients receive consistent fields. Use HTTP 500 or CLI exit code 1 for stage failures so callers see failure rather than partial results.
