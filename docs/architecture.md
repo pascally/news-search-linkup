@@ -131,6 +131,20 @@ sequenceDiagram
 
 Search uses frozen `Query` and `Hit` values and reuses the step 4 contracts. One trace covers parsing, embedding, both reads, fusion and loading fields. The duration histogram reports the outcome of pipeline calls.
 
+## Benchmark corpus
+
+The preparation script checks pinned Newswire byte ranges and the saved eval articles before publishing one local bundle. The server reads it to return RSS and HTML pages.
+
+```mermaid
+flowchart LR
+    Source["Local cache or Hugging Face"] --> Prepare["Check bytes and prepare corpus"]
+    Eval["Saved eval articles"] --> Prepare
+    Prepare --> Bundle[("SQLite bundle and expected URLs")]
+    Bundle --> Serve["Local RSS feeds and article pages"]
+    classDef added fill:#E1F5EE,stroke:#0F6E56
+    class Prepare,Bundle,Serve added
+```
+
 ## Data model
 
 Step 1 adds the types below. Green marks what this step builds. Tables arrive in step 3.

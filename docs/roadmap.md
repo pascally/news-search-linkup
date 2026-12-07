@@ -41,18 +41,11 @@ One section per step. My prompt names the step; this file holds the detail, and 
 ## 6. Final measurement of the targets
 
 - **Goal:** fill the Status column of the Targets table in `AGENTS.md` with measured numbers.
-- **Done when:** `news bench` reports, at 100k indexed articles:
-  - response time and the search rate where it breaks, with ingestion running;
-  - articles ingested per second, and freshness;
-  - a crash halfway through a full replay: nothing lost or duplicated, and the time to drain.
-
-  The known-item check passes on the corpus. Results are in `docs/benchmarks.md`.
+- **Done when:** `news bench` reports latency at 100k indexed articles, the search rate where it breaks, ingestion speed, freshness and crash recovery. The known-item check passes and the results are in `docs/benchmarks.md`.
 - **Notes:**
-  - Corpus: a saved, openly licensed news corpus replayed as RSS. A candidate is [Newswire](https://huggingface.co/datasets/dell-research-harvard/newswire) (Dell Research Harvard, CC BY 4.0), through 1930. CC-NEWS has unclear reuse terms.
-  - Load: k6, with an arrival-rate ramp, then a hold at 20 searches a second.
-  - Keep the cap at four for now. Compare caps of 1, 2 and 4 at 20 searches a second with ingestion running. Report p95 and the 503 rate for each cap.
-  - The whole run stays under one hour (Benchmarks rule).
-  - Two PRs: freeze the corpus, then measure.
+  - [Accepted spec 006](specs/006-final-measurement.md) keeps two PRs. Freeze the corpus first, then measure with k6. Start each PR from an up-to-date `main`.
+  - Replay on half the Docker cores. Check the rate after two minutes and stop if the run cannot fit in one hour, including setup and cleanup.
+  - After the replay, measure freshness and compare caps of 1, 2 and 4 at 20 searches a second while ingesting about 1.2 articles a second. Report p95 and the 503 rate for each cap.
 
 ## 7. What was left out, scaling path, simplification pass
 
@@ -66,4 +59,6 @@ One section per step. My prompt names the step; this file holds the detail, and 
   - Document the 256-token embedding limit and the risk of missing later details. Possible improvements are a model with a longer input window or one vector per passage.
   - Revisit search overload handling after step 6. Queueing, adaptive concurrency limits and per-client rate limits are possible improvements; the POC rejects excess searches immediately with one counter.
   - `docs/retrospective.md` says what I would simplify, and which rule would have prevented it.
-- **Notes:** Try running word search while the model embeds the query only if step 6 shows that embedding dominates search time.
+- **Notes:**
+  - Try running word search while the model embeds the query only if step 6 shows that embedding dominates search time.
+  - Stabilize the checks that have failed intermittently when Grafana returns partial traces, replay hits its deadline, or the worker startup recovery test finds no claimable poll.
