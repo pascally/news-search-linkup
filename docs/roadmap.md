@@ -45,21 +45,15 @@ One section per step. My prompt names the step; this file holds the detail, and 
 - **Notes:**
   - [Accepted spec 006](specs/006-final-measurement.md) keeps two PRs. Freeze the corpus first, then measure with k6. Start each PR from an up-to-date `main`.
   - Replay on half the Docker cores. Check the rate after two minutes and stop if the run cannot fit in one hour, including setup and cleanup.
-  - After the replay, measure freshness and compare caps of 1, 2 and 4 at 20 searches a second while ingesting about 1.2 articles a second. Report p95 and the 503 rate for each cap.
+  - After the replay, measure freshness with five-minute feed polls. The cold search ramp uses cap four and a paced feed that releases about 1.2 articles a second. Report p95, 503s and newly searchable articles at each rate.
 
 ## 7. What was left out, scaling path, simplification pass
 
-- **Goal:** what the brief asks for: what was left out and why, and how the system would scale.
+- **Goal:** explain what was left out and why, and show when the measured system would need to scale.
 - **Done when:**
-  - The README's "What was left out" gives each deferred item in one line, with why: for example, keeping only the most recent articles in the index.
-  - The "Switch when" column of `docs/components.md` is checked against the measured numbers.
-  - `ponytail-audit` findings are listed with the lines each fix would save; fixes need my approval.
-  - Review the duplicate URL validation in `process/canonical_url.py` and `collect/rss.py`. Share one helper in this pass, as requested in PR #3.
-  - Revisit 100% tracing using step 6's measurements of telemetry overhead and retained data. The POC keeps every trace; sampling is deferred until measurements justify it.
-  - Document the 256-token embedding limit and the risk of missing later details. Possible improvements are a model with a longer input window or one vector per passage.
-  - Revisit search overload handling after step 6. Queueing, adaptive concurrency limits and per-client rate limits are possible improvements; the POC rejects excess searches immediately with one counter.
-  - `docs/retrospective.md` says what I would simplify, and which rule would have prevented it.
+  - The README names the deferred items and gives the reason for each. `docs/components.md` gives measured triggers for scaling, sampling and changing overload handling.
+  - `docs/retrospective.md` records the audit, the size of each fix and the rule that could have prevented it.
+  - `docs/process.md` links to the PR review comments and decision rows where I changed the plan or scope.
 - **Notes:**
-  - Try running word search while the model embeds the query only if step 6 shows that embedding dominates search time.
-  - Stabilize the checks that have failed intermittently when Grafana returns partial traces, replay hits its deadline, or the worker startup recovery test finds no claimable poll.
-  - Move the checks from `bench_search_modes.py` and `bench_search_ramp.py` into `news bench`. Remove either script if `news bench` already runs its checks.
+  - [Accepted spec 007](specs/007-simplification.md) lists the decisions. The [decision log](decisions.tsv) has the approved choices and their evidence.
+  - `news bench` runs the cold search ramp. `scripts.bench_search_modes` compares HNSW settings against exact search.

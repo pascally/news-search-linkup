@@ -3,11 +3,11 @@ from datetime import datetime
 from io import BytesIO
 from logging import Logger
 from typing import NotRequired, TypedDict, cast
-from urllib.parse import urlsplit
 
 import feedparser  # type: ignore[import-untyped]
 
 from news_search.model import FeedItem
+from news_search.urls import validate_http_url
 
 
 class _ParsedFeed(TypedDict):
@@ -19,19 +19,7 @@ class _ParsedFeed(TypedDict):
 def _article_url(value: object) -> str:
     if not isinstance(value, str) or not value:
         raise ValueError("missing article URL")
-    if any(char.isspace() or ord(char) < 32 or ord(char) == 127 for char in value):
-        raise ValueError("whitespace in URL")
-    try:
-        parts = urlsplit(value)
-        # Accessing port also checks its syntax and range.
-        _ = parts.port
-    except ValueError as exc:
-        raise ValueError("invalid URL") from exc
-    if parts.scheme not in {"http", "https"}:
-        raise ValueError("unsupported URL scheme")
-    if not parts.hostname:
-        raise ValueError("missing URL host")
-    return value
+    return validate_http_url(value)
 
 
 @dataclass(frozen=True)

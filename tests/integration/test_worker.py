@@ -155,7 +155,7 @@ def test_worker_replays_saved_inputs_and_keeps_conditional_state(
                         ) as connection:
                             row = await (
                                 await connection.execute(
-                                    "SELECT count(*) FROM procrastinate_jobs WHERE queue_name IN ('poll', 'fetch') AND (status = 'doing' OR (status = 'todo' AND scheduled_at <= now()))"
+                                    "SELECT count(*) FROM procrastinate_jobs WHERE queue_name IN ('poll', 'fetch') AND (status = 'doing' OR (status = 'todo' AND (scheduled_at IS NULL OR scheduled_at <= now())))"
                                 )
                             ).fetchone()
                         if row == (0,):

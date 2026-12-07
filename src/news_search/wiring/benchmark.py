@@ -1,7 +1,6 @@
 """Measure ingestion, recovery, freshness, and search in one local run."""
 
 import asyncio
-import csv
 import json
 import logging
 import os
@@ -35,19 +34,20 @@ from news_search.wiring.bench_runtime import (
     verify_replay,
 )
 from news_search.wiring.bench_search import (
-    CAP_ORDER,
     HOLD_SECONDS,
-    K6_VERSION,
     RAMP_RATES,
+    TARGET_RATE,
     Histogram,
     Hold,
     exceeded_target,
-    open_trial,
+    histograms,
     percentile,
+    require_k6,
     send_hold,
     server_hold,
+    start_cold_api,
 )
-from news_search.wiring.evaluation import evaluate
+from news_search.wiring.evaluation import evaluate, load_evaluation_queries
 
 LOGGER = logging.getLogger(__name__)
 RATE_CHECK_SECONDS = 120
@@ -107,11 +107,6 @@ def projected_finish(
         return None
     remaining = max(0, expected - indexed) * observed_for / indexed
     return elapsed + remaining + RECOVERY_ALLOWANCE + STEADY_ALLOWANCE + 120
-
-
-def load_queries() -> list[str]:
-    with Path("eval/queries.csv").open(encoding="utf-8", newline="") as stream:
-        return [row["query"] for row in csv.DictReader(stream)]
 
 
 def publish_start(phase: Path, started: float) -> None:
@@ -325,33 +320,33 @@ async def freshness(dsn: str, started: float, reserved: list[str]) -> dict[str, 
 
 
 async def measured_hold(
-    stack: Stack,
     database: AsyncConnection[tuple[object, ...]],
     client: httpx.AsyncClient,
     grafana: str,
-    trial: tuple[str, str, Histogram],
+    api: str,
+    previous_instances: set[str],
+    before: Histogram,
     queries: list[str],
-    *,
-    cap: int,
     rate: int,
 ) -> tuple[Hold, Histogram]:
-    api, instance, before = trial
     indexed_before = (await progress(database))["searchable"]
-    counts = await send_hold(stack, api, queries, rate, HOLD_SECONDS)
+    counts = await send_hold(api, queries, rate)
     indexed = (await progress(database))["searchable"] - indexed_before
     note = None
     try:
         histogram, after = await server_hold(
-            client, grafana, instance, before, counts["ok"]
+            client, grafana, previous_instances, before, counts["ok"]
         )
     except (TimeoutError, ValueError, httpx.HTTPError) as error:
         histogram, after = {}, before
         note = str(error) or "Timed out waiting for the server histogram"
+    if indexed == 0:
+        note = note or "No articles became searchable during this hold"
     p50 = percentile(histogram, 0.50) if histogram else None
     p95 = percentile(histogram, 0.95) if histogram else None
     return Hold(
         **counts,
-        cap=cap,
+        cap=4,
         rate=rate,
         seconds=HOLD_SECONDS,
         server_p50_ms=None if p50 is None else p50 * 1000,
@@ -359,16 +354,14 @@ async def measured_hold(
         server_histogram={str(key): value for key, value in histogram.items()},
         server_note=note,
         busy_percent=100 * counts["busy"] / counts["sent"] if counts["sent"] else None,
+        indexed_before_hold=indexed_before,
         indexed_during_hold=indexed,
     ), after
 
 
-async def steady_phase(
+async def measure_freshness(
     stack: Stack,
-    database: AsyncConnection[tuple[object, ...]],
     dsn: str,
-    client: httpx.AsyncClient,
-    grafana: str,
     phase: Path,
     bundle: Bundle,
     report: dict[str, object],
@@ -378,68 +371,106 @@ async def steady_phase(
         NEWS_EMBED_CONCURRENCY="1",
         NEWS_FETCH_MIN_DELAY_SECONDS="1",
         NEWS_FEED_URLS="http://corpus-0:8080/steady.xml",
+        NEWS_POLL_SECONDS="300",
     )
     started = time()
     await asyncio.to_thread(publish_start, phase, started)
     await stack.run("up", "-d", "--force-recreate", "--no-deps", "worker")
-    holds: list[Hold] = []
-    ramp: list[Hold] = []
-    report["cap_holds"] = holds
-    report["search_ramp"] = ramp
     report["steady_settings"] = {
         "articles_per_day": 100_000,
         "poll_seconds": 300,
         "worker_cpus": 1,
     }
-    queries = await asyncio.to_thread(load_queries)
-    async with asyncio.TaskGroup() as phases:
+    report["freshness"] = await freshness(dsn, started, bundle.steady)
 
-        async def watch_freshness() -> None:
-            report["freshness"] = await freshness(dsn, started, bundle.steady)
 
-        phases.create_task(watch_freshness())
-        for cap in CAP_ORDER:
-            trial = await open_trial(stack, client, grafana, cap, queries[0])
-            hold, _ = await measured_hold(
-                stack, database, client, grafana, trial, queries, cap=cap, rate=20
+async def cold_search_phase(
+    stack: Stack, grafana: str, report: dict[str, object]
+) -> None:
+    await stack.run("stop", "worker", limit_seconds=40)
+    await stack.run("restart", "postgres", limit_seconds=40)
+    await stack.run("up", "-d", "--wait", "--no-recreate", "--no-deps", "postgres")
+    dsn = f"postgresql://news:news@{await stack.address('postgres', 5432)}/news"
+    # Give the short search run its own poll. The old feed can have a poll due in five minutes.
+    stack.env.update(
+        NEWS_FEED_URLS="http://corpus-0:8080/steady.xml?phase=search",
+        NEWS_POLL_SECONDS="5",
+        NEWS_SEARCH_CONCURRENCY="4",
+    )
+    queries = [query for query, _ in load_evaluation_queries(Path("eval"))]
+    ramp: list[Hold] = []
+    report["search_ramp"] = ramp
+    report["search_break_at_per_second"] = None
+    async with (
+        await AsyncConnection.connect(dsn, autocommit=True, **options(5)) as database,
+        httpx.AsyncClient(timeout=10, trust_env=False) as client,
+    ):
+        initial = (await progress(database))["searchable"]
+        previous_instances = set(await histograms(client, grafana))
+        api = await start_cold_api(stack)
+        await stack.run("up", "-d", "--force-recreate", "--no-deps", "worker")
+        for _ in range(70):
+            if (await progress(database))["searchable"] > initial:
+                break
+            await asyncio.sleep(0.5)
+        else:
+            raise StopBenchmark(
+                "The timed feed produced no vectors for the search ramp"
             )
-            holds.append(hold)
-            LOGGER.info("Search hold %s", json.dumps(hold))
-        api, instance, before = await open_trial(stack, client, grafana, 4, queries[0])
+        before: Histogram = {}
         for rate in RAMP_RATES:
             hold, before = await measured_hold(
-                stack,
                 database,
                 client,
                 grafana,
-                (api, instance, before),
+                api,
+                previous_instances,
+                before,
                 queries,
-                cap=4,
-                rate=rate,
+                rate,
             )
+            if not ramp:
+                report["search_settings"] = {
+                    "initial_vectors": hold["indexed_before_hold"],
+                    "poll_seconds": 5,
+                    "worker_cpus": 1,
+                }
             ramp.append(hold)
-            LOGGER.info("Search ramp %s", json.dumps(hold))
-            try:
-                if exceeded_target(hold):
-                    report["search_break_at_per_second"] = rate
-                    break
-            except ValueError as error:
-                report["search_ramp_note"] = str(error)
+            LOGGER.info("Cold search ramp %s", json.dumps(hold))
+            if exceeded_target(hold) and report["search_break_at_per_second"] is None:
+                report["search_break_at_per_second"] = rate
+            if report["search_break_at_per_second"] is not None and rate >= TARGET_RATE:
                 break
-        else:
-            report["search_break_at_per_second"] = None
-        config = load_config({"NEWS_SEARCH_DATABASE_URL": dsn})
-        report["evaluation"] = await evaluate(config, Path("eval"))
+    config = load_config({"NEWS_SEARCH_DATABASE_URL": dsn})
+    report["evaluation"] = await evaluate(config, Path("eval"))
+
+
+async def other_compose_projects() -> list[str]:
+    running = await command(
+        "docker",
+        "ps",
+        "--filter",
+        "label=com.docker.compose.project",
+        "--format",
+        '{{.Label "com.docker.compose.project"}}',
+        limit_seconds=10,
+    )
+    projects = sorted(set(running.splitlines()))
+    if projects:
+        LOGGER.warning(
+            "Other Compose projects are running and may affect the benchmark: %s",
+            ", ".join(projects),
+        )
+    return projects
 
 
 async def measure(corpus: Path, output: Path) -> int:
     started = monotonic()
-    version = await command("k6", "version", limit_seconds=5)
-    if version.split()[1] != f"v{K6_VERSION}":
-        raise ValueError(f"Install k6 v{K6_VERSION} to run this benchmark")
+    version = await require_k6()
     cores = int(
         await command("docker", "info", "--format", "{{.NCPU}}", limit_seconds=10)
     )
+    other_projects = await other_compose_projects()
     bundle = await asyncio.to_thread(load_bundle, corpus)
     peaks = {name: {"anon_peak_bytes": 0, "samples": 0} for name in SERVICES}
     report: dict[str, object] = {
@@ -447,6 +478,7 @@ async def measure(corpus: Path, output: Path) -> int:
         "host": platform.platform(),
         "docker_cores": cores,
         "host_load_at_start": os.getloadavg(),
+        "other_compose_projects": other_projects,
         "k6": version,
         "corpus_revision": bundle.revision,
         "resources": peaks,
@@ -482,33 +514,22 @@ async def measure(corpus: Path, output: Path) -> int:
                     report["trace_volume_before_replay_error"] = str(error)
                 dsn = f"postgresql://news:news@{await stack.address('postgres', 5432)}/news"
                 grafana = f"http://{await stack.address('grafana', 3000)}"
-                async with (
-                    await AsyncConnection.connect(
-                        dsn, autocommit=True, **options(5)
-                    ) as database,
-                    httpx.AsyncClient(timeout=10, trust_env=False) as client,
-                ):
+                async with await AsyncConnection.connect(
+                    dsn, autocommit=True, **options(5)
+                ) as database:
                     await replay(stack, database, bundle, report, started, cores)
-                    if monotonic() - started + STEADY_ALLOWANCE > COLLECT_SECONDS:
-                        raise StopBenchmark(
-                            "The completed replay left too little time for the steady-rate tests"
-                        )
-                    try:
-                        async with asyncio.timeout(STEADY_ALLOWANCE):
-                            await steady_phase(
-                                stack,
-                                database,
-                                dsn,
-                                client,
-                                grafana,
-                                phase,
-                                bundle,
-                                report,
-                            )
-                    except TimeoutError as error:
-                        raise StopBenchmark(
-                            "The steady-rate phase reached its 12-minute deadline"
-                        ) from error
+                if monotonic() - started + STEADY_ALLOWANCE > COLLECT_SECONDS:
+                    raise StopBenchmark(
+                        "The completed replay left too little time for the steady-rate tests"
+                    )
+                try:
+                    async with asyncio.timeout(STEADY_ALLOWANCE):
+                        await measure_freshness(stack, dsn, phase, bundle, report)
+                        await cold_search_phase(stack, grafana, report)
+                except TimeoutError as error:
+                    raise StopBenchmark(
+                        "The steady-rate phase reached its 12-minute deadline"
+                    ) from error
                 report["status"] = "completed"
         except StopBenchmark as error:
             report.update(status="stopped", reason=str(error))
