@@ -8,6 +8,10 @@ from procrastinate.exceptions import AlreadyEnqueued
 
 from news_search.model import FeedItem
 
+# Claim recovery first, then index jobs, then polls and fetches.
+RECOVERY_PRIORITY = 10
+INDEX_PRIORITY = 1
+
 
 async def analyze_jobs(connection: psycopg.AsyncConnection[tuple[object, ...]]) -> None:
     await connection.execute("ANALYZE procrastinate_jobs")
@@ -58,7 +62,7 @@ class Queue:
         traceparent: str | None,
     ) -> None:
         await self.app.configure_task(
-            "index", queue="index", connection=connection
+            "index", queue="index", priority=INDEX_PRIORITY, connection=connection
         ).defer_async(
             article_id=article_id, content_hash=content_hash, traceparent=traceparent
         )

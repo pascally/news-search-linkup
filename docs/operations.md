@@ -114,7 +114,7 @@ export NEWS_FEED_URLS=https://feeds.bbci.co.uk/news/world/rss.xml
 uv run news worker
 ```
 
-Migrations can be repeated. The worker refuses a missing or incompatible schema and gives a remedy. One worker consumes the `poll`, `fetch` and `maintenance` queues. It leaves the `index` queue pending. Procrastinate and storage share one Psycopg connection pool for the worker lifetime, capped at worker concurrency plus two connections. Each storage operation commits or rolls back before returning its connection. Stop normally with Ctrl-C or SIGTERM to let Procrastinate drain running jobs. Startup and periodic recovery handle jobs left running after a hard kill.
+Migrations can be repeated. The worker refuses a missing or incompatible schema and gives a remedy. One worker consumes the `poll`, `fetch`, `index` and `maintenance` queues. Procrastinate and storage share one Psycopg connection pool for the worker lifetime, capped at worker concurrency plus two connections. Each storage operation commits or rolls back before returning its connection. Stop normally with Ctrl-C or SIGTERM to let Procrastinate drain running jobs. Startup and periodic recovery handle jobs left running after a hard kill.
 
 Each feed has at most one waiting poll. Temporary failures reuse the current job through Procrastinate retries. Success or a terminal failure schedules the next cycle, including a permanent failure on the first attempt. The delay subtracts the current attempt's elapsed time, preserving the configured interval when the attempt finishes within it. A failed feed keeps polling. ETag and Last-Modified advance with discoveries and fetch jobs in one transaction. A 304 adds no discoveries but updates returned validators; absent headers keep their previous values. The same discovered URL never schedules a second fetch. Feed downloads share the existing robots cache, spacing, cooldowns, deadlines and decoded body cap. They also accept RSS, Atom, XML and plain text MIME types. A cross-origin redirect drops conditional headers.
 
@@ -126,6 +126,8 @@ Run `make check-integration` against local Postgres. Its default admin URL is `p
 
 
 ## Worker concurrency
+
+When a slot opens, the worker takes ready recovery jobs first, then index jobs, then poll and fetch jobs. This lets a stored article get its vector while older fetch jobs are still queued.
 
 The limits answer three questions:
 
