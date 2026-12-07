@@ -12,11 +12,11 @@ Five numbers a user would notice. They are estimates until the final end-to-end 
 
 | What | Target | How it is checked | Status |
 |---|---|---|---|
-| Response time | p95 under 200 ms, p50 around 100 ms | Server side, with 100k articles indexed | estimated |
-| Search load | The response-time target holds at 20 searches a second with ingestion running; report the rate where it breaks | Load test ramping up the rate; overload returns errors quickly instead of piling up | estimated |
-| Freshness | 95% of articles searchable within 10 min of appearing in their feed | Feeds polled every 5 min | estimated |
-| Ingestion | 100k articles a day | Replay of a saved corpus: live feeds supply far fewer | estimated |
-| Reliability | A crash loses nothing and duplicates nothing | At scale: kill the worker halfway through a replay of the saved corpus, restart, compare with the expected list, and report the time to drain | — |
+| Response time | p95 under 200 ms, p50 around 100 ms | Server side, with 100k articles indexed | Passed. The cold ramp measured 18 ms p50 and 35 ms p95 at 20/s with indexing active. |
+| Search load | The response-time target holds at 20 searches a second with ingestion running; report the rate where it breaks | Load test ramping up the rate; overload returns errors quickly instead of piling up | Passed at 20/s with zero 503s. The first failing step was 80/s, with 3 of 1,601 requests returning 503. |
+| Freshness | 95% of articles searchable within 10 min of appearing in their feed | Feeds polled every 5 min | Passed. 70 of 70 within ten minutes. The slowest took 5 min 3 s. |
+| Ingestion | 100k articles a day | Replay of a saved corpus: live feeds supply far fewer | Passed on replay. 100,000 became searchable in 29 min 34 s, at 56.4/s. |
+| Reliability | A crash loses nothing and duplicates nothing | At scale: kill the worker halfway through a replay of the saved corpus, restart, compare with the expected list, and report the time to drain | Passed. All 100,000 URLs and current vectors after SIGKILL, with no duplicates. Drained in 12 min 43 s. |
 
 ### Resource budgets
 

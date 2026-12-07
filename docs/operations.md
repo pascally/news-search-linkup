@@ -114,7 +114,7 @@ export NEWS_FEED_URLS=https://feeds.bbci.co.uk/news/world/rss.xml
 uv run news worker
 ```
 
-Migrations can be repeated. The worker refuses a missing or incompatible schema and gives a remedy. One worker consumes the `poll`, `fetch` and `maintenance` queues. It leaves the `index` queue pending. Procrastinate and storage share one Psycopg connection pool for the worker lifetime, capped at worker concurrency plus two connections. Each storage operation commits or rolls back before returning its connection. Stop normally with Ctrl-C or SIGTERM to let Procrastinate drain running jobs. Startup and periodic recovery handle jobs left running after a hard kill.
+Migrations can be repeated. The worker refuses a missing or incompatible schema and gives a remedy. One worker consumes the `poll`, `fetch`, `index` and `maintenance` queues. Procrastinate and storage share one Psycopg connection pool for the worker lifetime, capped at worker concurrency plus two connections. Each storage operation commits or rolls back before returning its connection. Stop normally with Ctrl-C or SIGTERM to let Procrastinate drain running jobs. Startup and periodic recovery handle jobs left running after a hard kill.
 
 Each feed has at most one waiting poll. Temporary failures reuse the current job through Procrastinate retries. Success or a terminal failure schedules the next cycle, including a permanent failure on the first attempt. The delay subtracts the current attempt's elapsed time, preserving the configured interval when the attempt finishes within it. A failed feed keeps polling. ETag and Last-Modified advance with discoveries and fetch jobs in one transaction. A 304 adds no discoveries but updates returned validators; absent headers keep their previous values. The same discovered URL never schedules a second fetch. Feed downloads share the existing robots cache, spacing, cooldowns, deadlines and decoded body cap. They also accept RSS, Atom, XML and plain text MIME types. A cross-origin redirect drops conditional headers.
 
@@ -126,6 +126,8 @@ Run `make check-integration` against local Postgres. Its default admin URL is `p
 
 
 ## Worker concurrency
+
+When a slot opens, the worker takes ready recovery jobs first, then index jobs, then poll and fetch jobs. This lets a stored article get its vector while older fetch jobs are still queued.
 
 The limits answer three questions:
 
@@ -213,6 +215,7 @@ Open [News ingestion](http://localhost:3000/d/news-ingestion) in Grafana for art
 | `NEWS_OTLP_ENDPOINT` | Empty on the host | OTLP/HTTP destination; empty disables export. Compose uses `http://grafana:4318` |
 | `NEWS_TELEMETRY_EXPORT_SECONDS` | `15` | Interval for span and log batches and metric exports. Tests use `1`. Values must be finite, at least `0.001` seconds and within the platform's thread-wait limit |
 | `NEWS_POSTGRES_MEMORY` | `1536m` | Postgres container memory cap |
+| `NEWS_POSTGRES_SHARED_BUFFERS` | `384MB` | Postgres page cache. The HNSW index took 195 MiB at 100,000 articles |
 | `NEWS_WORKER_MEMORY` | `512m` | Worker and migration memory cap |
 | `NEWS_WORKER_CPUS` | `1` | Worker and migration CPU quota; keep it at or below half the Docker cores |
 | `NEWS_GRAFANA_MEMORY` | `1024m` | LGTM container memory cap |
@@ -264,7 +267,9 @@ Known limitation: the vector covers only the title and opening text that fit wit
 
 The schema adds a word-search column that Postgres computes from the title and text, GIN and HNSW indexes, and nullable embedding metadata to `articles`. The content hash covers the title and full body. A changed hash clears the embedding and queues a replacement in the article transaction. Stale jobs skip work. Current embeddings skip inference, including after a crash between vector commit and native acknowledgement.
 
-To rebuild, stop the worker, then run `docker compose run --rm --no-deps worker index rebuild`, and start the worker again. The command keeps articles, word search, discovery times and job history. It clears embeddings and queues one job per stored article in bounded pages. An interruption can leave some jobs queued; rerun the command before restarting the worker. Duplicate jobs are safe. A model change needs this rebuild. A dimension change also needs a schema migration.
+To rebuild, stop the worker, then run `docker compose run --rm --no-deps worker index rebuild`, and start the worker again. The command keeps articles, word search, discovery times and job history. It clears embeddings and queues one job per stored article in bounded pages. After queueing, it runs `ANALYZE procrastinate_jobs` so Postgres can plan claims using the new queue size. An interruption can leave some jobs queued. Rerun the command before restarting the worker. Duplicate jobs are safe. A model change needs this rebuild. A dimension change also needs a schema migration.
+
+The queue becomes eligible for automatic analysis after changes exceed 25 rows plus 1% of its size. Postgres checks for eligible tables on its autovacuum schedule. [Postgres analyze settings](https://www.postgresql.org/docs/18/runtime-config-vacuum.html#GUC-AUTOVACUUM-ANALYZE-THRESHOLD)
 
 Run `uv run --offline --no-sync python -m scripts.replay_indexing --verify-restart` for saved-response checks before vector writes and before acknowledgement. It uses disposable local databases, with three repetitions of normal, SIGKILL and SIGTERM for each checkpoint. The existing ingestion replay also waits for completed embeddings. Neither calls publishers.
 
@@ -284,6 +289,8 @@ docker compose run --rm --no-deps api search "Europa Clipper"
 
 Both return up to ten results with `title`, `url` and `first_seen_at`. An empty result is `[]`. An invalid query returns HTTP 422 or command exit code 2. A failed stage returns HTTP 500 or exit code 1. The API returns 503 as soon as its counter is full. The command line checks input before opening the database or loading the model. A valid query runs through the shared search pipeline.
 
+Word search requires every normalized word in a plain query. Vector search supplies matches for paraphrases.
+
 | Setting | Default | What it controls |
 |---|---|---|
 | `NEWS_API_PORT` | `8000` | Host port on the loopback interface |
@@ -291,11 +298,11 @@ Both return up to ten results with `title`, `url` and `first_seen_at`. An empty 
 | `NEWS_SEARCH_CONCURRENCY` | `4` | Searches admitted at once in the API process |
 | `NEWS_SEARCH_DATABASE_URL` | `NEWS_DATABASE_URL` | Database used for search reads and startup checks |
 
-Compose points search at its Postgres service unless you set a search database URL. The pool checks each borrowed connection so the API can keep serving after Postgres restarts. The search pool sets pgvector's candidate budget to 50. Its default of 40 would stop an index scan early. [pgvector query options](https://github.com/pgvector/pgvector#query-options) The API loads the pinned model once. The existing embedding thread and concurrency settings apply independently in each process. Use `docker compose exec api news doctor --search` to check the search database and model.
+Compose points search at its Postgres service unless you set a search database URL. The pool checks each borrowed connection so the API can keep serving after Postgres restarts. The search pool uses `hnsw.ef_search=800` to explore the vector graph. Each vector query returns up to 50 candidates. The API loads the pinned model once. The embedding thread and concurrency settings apply independently in each process. Use `docker compose exec api news doctor --search` to check the search database and model. [Vector comparison](benchmarks.md#search-sanity-check-at-100000-articles)
 
 In Grafana, find the search trace with `{ resource.service.name = "news-api" && name = "search" }`. Query `news_search_duration_seconds_count` or the histogram buckets for durations by outcome. The buckets include 100 ms and 200 ms, the two latency targets. Filter by `job="news-api"` for server latency. CLI searches report under `news-cli`. Rejected requests do not start a search trace. Stage failures are logged in the trace and clients receive a generic error.
 
-`news eval` reads `eval/queries.csv` and `eval/baseline.json` from the repository directory. Use it against a database containing the saved evaluation articles. The [evaluation integration check](../eval/README.md) seeds a disposable database through the worker and runs the command. Step 6 measures performance and checks relevance on the larger corpus.
+`news eval` reads `eval/queries.csv` and `eval/baseline.json` from the repository directory. On the 100,000-article corpus the command passes at 17 hits out of 20. The integration test seeds the 36 saved articles through the worker and expects all 20 hits. [Evaluation corpus](../eval/README.md)
 
 ## Prepare the benchmark corpus
 
@@ -319,3 +326,37 @@ curl -fsS http://127.0.0.1:8080/feeds/0.xml -o /tmp/newswire-feed.xml
 ```
 
 Eight RSS feeds list the 100,000 bulk articles. Their links use `corpus-0` through `corpus-7` on port 8080. The benchmark will point those hostnames at the local server inside Compose, so the existing worker can treat them as eight sites. The 1,000 articles in `steady-urls.txt` have local pages and are reserved for the later timed release.
+
+## Run the benchmark
+
+With k6 v1.3.0 installed and the corpus prepared, run from the repository root:
+
+```sh
+uv run --offline --no-sync news bench --output build/step6-measurement.json
+```
+
+Allow 58 minutes from setup through cleanup. The command starts a disposable Compose project with fresh volumes and loopback ports. It gives the replay worker half the Docker cores, keeps the memory caps, and uses the frozen feeds on the local network. The first worker queues the bulk jobs through RSS. The runner analyzes the queue, then starts the regular worker. Both steps count toward the replay time. At two minutes it uses the drain rate to check whether there is time for recovery and the steady tests. An early stop saves a partial report and removes the benchmark stack.
+
+If the replay completes, the command switches to the normal one-CPU worker, releases the reserved articles at the daily target rate and keeps five-minute polls. It rotates search caps of 1, 2 and 4 for three holds per cap. Server latency comes from the API histogram after removing warmup requests. The report also records 503s, other errors, missed sends, and how many articles became searchable during each hold. The freshness check polls for committed vectors once a second. The command samples process memory and records trace counts, Grafana CPU and Tempo disk use before and after the replay run.
+
+### Repeat the search ramp on a retained index
+
+Use the retained benchmark project and its mounted corpus and phase directories. Build the current app image as `news-search:bench`. Stop any worker using the 100k database. The commands below stop the API, copy the database and restart Postgres with empty shared buffers.
+
+```sh
+export NEWS_BENCH_CORPUS="$PWD/build/newswire-corpus"
+export NEWS_BENCH_PHASE="$PWD/build/pr10-search-phase"
+bench_compose() {
+  docker compose --env-file /dev/null -p news-pr10-search -f compose.yaml -f compose.bench.yaml "$@"
+}
+bench_compose stop api
+bench_compose exec -T postgres createdb -U news -T news news_ramp
+bench_compose up -d --wait --no-deps --force-recreate postgres
+uv run --offline --no-sync python -m scripts.bench_search_ramp \
+  --project news-pr10-search --corpus "$NEWS_BENCH_CORPUS" \
+  --phase "$NEWS_BENCH_PHASE" --database news_ramp \
+  --output build/search-ramp.json
+bench_compose up -d --wait --no-deps --force-recreate api
+```
+
+The runner starts a fresh API without a search warmup and times 20 seconds at each rate. The one-CPU worker polls every five seconds so each hold overlaps new embeddings from the paced feed. The runner stops that worker when the ramp ends. The last Compose command points the API back at the frozen index.

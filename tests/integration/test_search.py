@@ -179,7 +179,7 @@ def test_known_item_evaluation_uses_committed_baseline(database: str) -> None:
     assert json.loads(result.stdout)["matched"] == 0
 
 
-def test_search_pool_requests_fifty_hnsw_candidates(database: str) -> None:
+def test_search_pool_uses_wider_hnsw_search_for_fifty_candidates(database: str) -> None:
     migrate(database)
     with psycopg.connect(database, autocommit=True) as connection:
         connection.execute(
@@ -201,6 +201,9 @@ def test_search_pool_requests_fifty_hnsw_candidates(database: str) -> None:
 
     async def scenario() -> None:
         async with search_index(config) as index:
+            async with index.pool.connection() as connection:
+                cursor = await connection.execute("SHOW hnsw.ef_search")
+                assert await cursor.fetchone() == ("800",)
             assert len(await index.nearest((1.0,) + (0.0,) * 383, limit=50)) == 50
 
     asyncio.run(scenario())

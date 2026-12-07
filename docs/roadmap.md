@@ -62,3 +62,4 @@ One section per step. My prompt names the step; this file holds the detail, and 
 - **Notes:**
   - Try running word search while the model embeds the query only if step 6 shows that embedding dominates search time.
   - Stabilize the checks that have failed intermittently when Grafana returns partial traces, replay hits its deadline, or the worker startup recovery test finds no claimable poll.
+  - Move the checks from `bench_search_modes.py` and `bench_search_ramp.py` into `news bench`. Remove either script if `news bench` already runs its checks.

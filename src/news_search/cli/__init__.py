@@ -29,6 +29,11 @@ def main() -> int:
     commands.add_parser(
         "eval", help="Check known article searches against the baseline"
     )
+    bench = commands.add_parser(
+        "bench", help="Measure the local stack with the frozen corpus"
+    )
+    bench.add_argument("--corpus", type=Path, default=Path("build/newswire-corpus"))
+    bench.add_argument("--output", type=Path, required=True)
     commands.add_parser("migrate", help="Apply application and queue migrations")
     commands.add_parser("worker", help="Poll feeds and ingest articles")
     indexing = commands.add_parser("index", help="Maintain the article index")
@@ -45,6 +50,10 @@ def main() -> int:
             return asyncio.run(_search(config, args.query))
         if args.command == "eval":
             return _eval(config)
+        if args.command == "bench":
+            from news_search.wiring.benchmark import run_benchmark
+
+            return run_benchmark(args.corpus, args.output)
         if args.command == "serve":
             from news_search.api.app import serve as serve_api
 

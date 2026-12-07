@@ -110,6 +110,8 @@ Postgres documents [stored generated word-search columns and GIN indexes](https:
 
 [pgvector](https://github.com/pgvector/pgvector) supplies cosine search and HNSW. Its [Python adapter](https://github.com/pgvector/pgvector-python#psycopg-3) integrates with the existing Psycopg pool. Keep Postgres major version 18 and verify that existing volumes survive adding the extension.
 
+At 100,000 articles, HNSW 200 and 400 each found 15 of 20 known items. HNSW 800 found 17 and met the latency target. Exact search found 18 and exceeded 200 ms p95. Use HNSW 800. [Search comparison](benchmarks.md#search-sanity-check-at-100000-articles)
+
 Procrastinate acknowledges the task after its handler returns. Keep that normal path. A committed vector and its job acknowledgement use separate transactions, as article storage and fetch acknowledgement already do. This replaces the earlier proposal for atomic index writes and job completion. The generated word-search column needs no acknowledgement at all.
 
 The approved replay measurement uses 3 CPUs and 3 concurrent single-article calls on the 12-core Docker host. It reached 43.0 to 43.4 articles a second within 512 MiB. Keep native per-article jobs; no batching coordinator is needed. Defaults are one inference and one CPU; CI uses the same CPU setting as Compose. See the [runs and limits](benchmarks.md#step-4-embedding-capacity-gate).

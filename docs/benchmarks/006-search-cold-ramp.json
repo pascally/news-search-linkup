@@ -1,0 +1,242 @@
+{
+  "docker_cores": 12,
+  "host_load_at_start": [
+    7.53662109375,
+    7.388671875,
+    7.85546875
+  ],
+  "k6": "k6 v1.3.0 (commit/devel, go1.25.1, darwin/arm64)",
+  "initial_vectors": 100000,
+  "shared_buffers_bytes": 402653184,
+  "hnsw_bytes": 204808192,
+  "poll_seconds": 5,
+  "break_at_per_second": 80,
+  "postgres_memory_samples": [
+    {
+      "anon": 47448064,
+      "shmem": 279433216
+    },
+    {
+      "anon": 47439872,
+      "shmem": 285732864
+    },
+    {
+      "anon": 49782784,
+      "shmem": 292376576
+    },
+    {
+      "anon": 48959488,
+      "shmem": 300388352
+    },
+    {
+      "anon": 49016832,
+      "shmem": 308047872
+    },
+    {
+      "anon": 49295360,
+      "shmem": 315064320
+    }
+  ],
+  "holds": [
+    {
+      "offered": 201,
+      "sent": 201,
+      "ok": 201,
+      "busy": 0,
+      "other_errors": 0,
+      "dropped": 0,
+      "busy_client_p95_ms": null,
+      "cap": 4,
+      "rate": 10,
+      "seconds": 20,
+      "server_p50_ms": 19.02694610778443,
+      "server_p95_ms": 49.947916666666664,
+      "server_histogram": {
+        "0.01": 0,
+        "0.025": 167,
+        "0.05": 191,
+        "0.075": 196,
+        "0.1": 196,
+        "0.15": 199,
+        "0.2": 199,
+        "0.3": 200,
+        "0.5": 201,
+        "1.0": 201,
+        "2.0": 201,
+        "5.0": 201,
+        "inf": 201
+      },
+      "busy_percent": 0.0,
+      "server_note": null,
+      "indexed_during_hold": 21
+    },
+    {
+      "offered": 400,
+      "sent": 400,
+      "ok": 400,
+      "busy": 0,
+      "other_errors": 0,
+      "dropped": 0,
+      "busy_client_p95_ms": null,
+      "cap": 4,
+      "rate": 20,
+      "seconds": 20,
+      "server_p50_ms": 18.17438692098093,
+      "server_p95_ms": 35.483870967741936,
+      "server_histogram": {
+        "0.01": 0,
+        "0.025": 367,
+        "0.05": 398,
+        "0.075": 400,
+        "0.1": 400,
+        "0.15": 400,
+        "0.2": 400,
+        "0.3": 400,
+        "0.5": 400,
+        "1.0": 400,
+        "2.0": 400,
+        "5.0": 400,
+        "inf": 400
+      },
+      "busy_percent": 0.0,
+      "server_note": null,
+      "indexed_during_hold": 26
+    },
+    {
+      "offered": 601,
+      "sent": 601,
+      "ok": 601,
+      "busy": 0,
+      "other_errors": 0,
+      "dropped": 0,
+      "busy_client_p95_ms": null,
+      "cap": 4,
+      "rate": 30,
+      "seconds": 20,
+      "server_p50_ms": 19.693548387096776,
+      "server_p95_ms": 46.360887096774185,
+      "server_histogram": {
+        "0.01": 0,
+        "0.025": 465,
+        "0.05": 589,
+        "0.075": 598,
+        "0.1": 600,
+        "0.15": 601,
+        "0.2": 601,
+        "0.3": 601,
+        "0.5": 601,
+        "1.0": 601,
+        "2.0": 601,
+        "5.0": 601,
+        "inf": 601
+      },
+      "busy_percent": 0.0,
+      "server_note": null,
+      "indexed_during_hold": 22
+    },
+    {
+      "offered": 800,
+      "sent": 800,
+      "ok": 800,
+      "busy": 0,
+      "other_errors": 0,
+      "dropped": 0,
+      "busy_client_p95_ms": null,
+      "cap": 4,
+      "rate": 40,
+      "seconds": 20,
+      "server_p50_ms": 18.02139037433155,
+      "server_p95_ms": 30.88235294117647,
+      "server_histogram": {
+        "0.01": 0,
+        "0.025": 748,
+        "0.05": 799,
+        "0.075": 800,
+        "0.1": 800,
+        "0.15": 800,
+        "0.2": 800,
+        "0.3": 800,
+        "0.5": 800,
+        "1.0": 800,
+        "2.0": 800,
+        "5.0": 800,
+        "inf": 800
+      },
+      "busy_percent": 0.0,
+      "server_note": null,
+      "indexed_during_hold": 26
+    },
+    {
+      "offered": 1201,
+      "sent": 1201,
+      "ok": 1201,
+      "busy": 0,
+      "other_errors": 0,
+      "dropped": 0,
+      "busy_client_p95_ms": null,
+      "cap": 4,
+      "rate": 60,
+      "seconds": 20,
+      "server_p50_ms": 18.071236559139788,
+      "server_p95_ms": 32.33823529411766,
+      "server_histogram": {
+        "0.01": 0,
+        "0.025": 1116,
+        "0.05": 1201,
+        "0.075": 1201,
+        "0.1": 1201,
+        "0.15": 1201,
+        "0.2": 1201,
+        "0.3": 1201,
+        "0.5": 1201,
+        "1.0": 1201,
+        "2.0": 1201,
+        "5.0": 1201,
+        "inf": 1201
+      },
+      "busy_percent": 0.0,
+      "server_note": null,
+      "indexed_during_hold": 21
+    },
+    {
+      "offered": 1601,
+      "sent": 1601,
+      "ok": 1598,
+      "busy": 3,
+      "other_errors": 0,
+      "dropped": 0,
+      "busy_client_p95_ms": 23.8282,
+      "cap": 4,
+      "rate": 80,
+      "seconds": 20,
+      "server_p50_ms": 18.363572923935802,
+      "server_p95_ms": 38.05214723926379,
+      "server_histogram": {
+        "0.01": 0,
+        "0.025": 1433,
+        "0.05": 1596,
+        "0.075": 1596,
+        "0.1": 1598,
+        "0.15": 1598,
+        "0.2": 1598,
+        "0.3": 1598,
+        "0.5": 1598,
+        "1.0": 1598,
+        "2.0": 1598,
+        "5.0": 1598,
+        "inf": 1598
+      },
+      "busy_percent": 0.18738288569643974,
+      "server_note": null,
+      "indexed_during_hold": 23
+    }
+  ],
+  "postgres_after_ramp": {
+    "hnsw_scans": 4801,
+    "hnsw_index_block_hits": 55122532,
+    "hnsw_index_block_reads": 24999,
+    "memory_limit_bytes": 1610612736,
+    "oom_events": 0,
+    "oom_kills": 0
+  }
+}

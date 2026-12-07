@@ -1,0 +1,76 @@
+{
+  "started_at": "2026-12-07T11:24:42.238804+00:00",
+  "host": "macOS-26.7.3-arm64-arm-64bit-Mach-O",
+  "docker_cores": 12,
+  "host_load_at_start": [
+    3.53759765625,
+    5.63037109375,
+    5.9384765625
+  ],
+  "k6": "k6 v1.3.0 (commit/devel, go1.25.1, darwin/arm64)",
+  "corpus_revision": "e6c55987e4124d51d64cde4ee4713feac6f942ef",
+  "resources": {
+    "worker": {
+      "anon_peak_bytes": 345497600,
+      "samples": 8
+    },
+    "api": {
+      "anon_peak_bytes": 0,
+      "samples": 0
+    },
+    "postgres": {
+      "anon_peak_bytes": 71716864,
+      "samples": 10
+    },
+    "grafana": {
+      "anon_peak_bytes": 457072640,
+      "samples": 10
+    },
+    "corpus": {
+      "anon_peak_bytes": 39550976,
+      "samples": 10
+    }
+  },
+  "status": "stopped",
+  "replay_settings": {
+    "worker_cpus": 6.0,
+    "embedding_concurrency": 6,
+    "fetch_min_delay_seconds": 0.001
+  },
+  "replay_progress": {
+    "stored": 1,
+    "searchable": 0,
+    "queued": 100000,
+    "running": 0,
+    "failed": 0,
+    "elapsed_seconds": 41.07275562500581
+  },
+  "replay_worker_state": {
+    "Status": "exited",
+    "Running": false,
+    "Paused": false,
+    "Restarting": false,
+    "OOMKilled": false,
+    "Dead": false,
+    "Pid": 0,
+    "ExitCode": 1,
+    "Error": "",
+    "StartedAt": "2026-12-07T11:25:22.03570996Z",
+    "FinishedAt": "2026-12-07T11:26:05.679716967Z"
+  },
+  "reason": "The replay worker stopped with exit code 1; OOMKilled=False",
+  "trace_volume": {
+    "receiver_accepted_spans": 38,
+    "receiver_refused_spans": 0,
+    "exporter_send_failed_spans": 0,
+    "tempo_disk_kib": 232
+  },
+  "elapsed_seconds": 97.27719462499954,
+  "memory_caps_bytes": {
+    "worker": 536870912,
+    "api": 536870912,
+    "postgres": 1610612736,
+    "grafana": 1073741824,
+    "corpus": 134217728
+  }
+}

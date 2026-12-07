@@ -153,6 +153,17 @@ def test_interrupted_rebuild_recovers_pages_and_links_consumers(
             connection.execute("DROP TRIGGER stop_rebuild ON procrastinate_jobs")
         assert await rebuild(config) == 260
         with psycopg.connect(database) as connection:
+            assert connection.execute(
+                """
+                SELECT reltuples = (SELECT count(*) FROM procrastinate_jobs),
+                       reloptions @> ARRAY['autovacuum_analyze_threshold=25',
+                                            'autovacuum_analyze_scale_factor=0.01']
+                FROM pg_class WHERE oid = 'procrastinate_jobs'::regclass
+                """
+            ).fetchone() == (True, True)
+            assert connection.execute(
+                "SELECT last_analyze IS NOT NULL FROM pg_stat_user_tables WHERE relid = 'procrastinate_jobs'::regclass"
+            ).fetchone() == (True,)
             parents = connection.execute(
                 "SELECT args->>'traceparent' FROM procrastinate_jobs WHERE queue_name='index' AND (args->>'article_id')::bigint=260"
             ).fetchall()

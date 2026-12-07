@@ -1,6 +1,7 @@
 import asyncio
 from collections.abc import Callable, Coroutine
 from dataclasses import replace
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import cast
 
@@ -11,12 +12,84 @@ from procrastinate.worker import Worker
 from psycopg.rows import dict_row
 
 from news_search.config import load_config
+from news_search.model import Article, FeedItem, FetchedFeed
 from news_search.storage.migrate import migrate
 from news_search.wiring.worker import open_worker
+from scripts.bench_discovery import discover
 from tests.extraction_support import NASA_TEXT, NASA_URL, PAGES
 from tests.storage_support import storing
 
 FEEDS = Path(__file__).parents[1] / "fixtures/feeds"
+
+
+def test_recovery_and_index_jobs_are_claimed_ahead_of_fetches(database: str) -> None:
+    migrate(database)
+    config = replace(load_config({}), database_url=database, feed_urls=())
+    feed = "https://example.test/feed"
+    first_seen = datetime.now(UTC)
+
+    async def claim_order() -> list[str]:
+        async with storing(database) as store:
+            await store.discover(
+                feed,
+                FetchedFeed(feed, b"", 200, None, None),
+                (FeedItem("https://example.test/pending", feed, first_seen),),
+                None,
+            )
+            await store.save(
+                Article("Title", "Text", NASA_URL, "a" * 64, feed, first_seen), None
+            )
+            assert await store.rebuild(None) == 1
+        async with open_worker(config) as app:
+            await app.configure_task("recover").defer_async(timestamp=0)
+            manager = app.job_manager
+            worker_id = await manager.register_worker()
+            try:
+                claimed: list[str] = []
+                for _ in range(4):
+                    job = await manager.fetch_job(
+                        queues=["poll", "fetch", "index", "maintenance"],
+                        worker_id=worker_id,
+                    )
+                    assert job is not None
+                    claimed.append(job.task_name)
+                return claimed
+            finally:
+                await manager.unregister_worker(worker_id)
+
+    assert asyncio.run(claim_order()) == ["recover", "index", "index", "fetch"]
+
+
+def test_bulk_discovery_queues_fetch_jobs_for_later(
+    database: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    migrate(database)
+    original_client = httpx.AsyncClient
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/robots.txt":
+            return httpx.Response(200, text="User-agent: *\nAllow: /\n")
+        assert request.url.path == "/feed"
+        return httpx.Response(
+            200,
+            headers={"Content-Type": "application/rss+xml"},
+            content=(FEEDS / "two-entries.xml").read_bytes(),
+        )
+
+    monkeypatch.setattr(
+        httpx,
+        "AsyncClient",
+        lambda **_: original_client(transport=httpx.MockTransport(respond)),
+    )
+    config = replace(
+        load_config({}), database_url=database, feed_urls=("https://example.test/feed",)
+    )
+    asyncio.run(discover(config))
+    with psycopg.connect(database) as connection:
+        assert connection.execute(
+            "SELECT status, count(*) FROM procrastinate_jobs WHERE queue_name = 'fetch' GROUP BY status"
+        ).fetchall() == [("todo", 2)]
+        assert connection.execute("SELECT count(*) FROM articles").fetchone() == (0,)
 
 
 def test_worker_replays_saved_inputs_and_keeps_conditional_state(

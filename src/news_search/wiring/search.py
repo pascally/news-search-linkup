@@ -10,7 +10,7 @@ from psycopg_pool import AsyncConnectionPool
 
 from news_search.config import Config
 from news_search.model import Hit, Query
-from news_search.pipelines.search import CANDIDATES, Search
+from news_search.pipelines.search import Search
 from news_search.query.parse import parse_query
 from news_search.storage.migrate import options, require_schema
 from news_search.storage.search import load_hits
@@ -23,6 +23,7 @@ if TYPE_CHECKING:
 
 
 SearchCall = Callable[[str | Query | None], Awaitable[tuple[Hit, ...]]]
+HNSW_EF_SEARCH = 800
 
 
 @asynccontextmanager
@@ -30,8 +31,8 @@ async def search_index(config: Config) -> AsyncIterator[PostgresIndex]:
     await require_schema(config.search_database_url, config.db_timeout_seconds)
 
     connection_options = options(config.db_timeout_seconds)
-    # The default HNSW scan stops at 40 candidates even with LIMIT 50.
-    connection_options["options"] += f" -c hnsw.ef_search={CANDIDATES}"
+    # This is the smallest tested graph search within one hit of exact at 100k.
+    connection_options["options"] += f" -c hnsw.ef_search={HNSW_EF_SEARCH}"
     pool = AsyncConnectionPool[AsyncConnection[tuple[object, ...]]](
         conninfo=config.search_database_url,
         min_size=1,

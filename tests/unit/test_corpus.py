@@ -7,6 +7,7 @@ from functools import partial
 from hashlib import sha256
 from pathlib import Path
 from threading import Thread
+from time import time
 
 import httpx
 import pytest
@@ -64,8 +65,8 @@ def corpus(tmp_path: Path) -> tuple[CorpusPlan, Path, bytes, int]:
 
 
 @contextmanager
-def serve(bundle: Path) -> Iterator[httpx.Client]:
-    with CorpusServer(("127.0.0.1", 0), bundle) as server:
+def serve(bundle: Path, steady_start: Path | None = None) -> Iterator[httpx.Client]:
+    with CorpusServer(("127.0.0.1", 0), bundle, steady_start) as server:
         thread = Thread(target=server.serve_forever)
         thread.start()
         try:
@@ -140,6 +141,36 @@ def test_changed_source_leaves_no_bundle(
     with pytest.raises(ValueError, match="checksum"):
         prepare(output, plan, eval_articles, lambda _: changed)
     assert not output.exists()
+
+
+def test_steady_feed_publishes_reserved_articles_and_updates_its_etag(
+    corpus: tuple[CorpusPlan, Path, bytes, int], tmp_path: Path
+) -> None:
+    plan, eval_articles, _, _ = corpus
+    bundle = tmp_path / "bundle"
+    prepare(bundle, plan, eval_articles, partial(read_cache, tmp_path))
+    start = tmp_path / "start"
+    with serve(bundle, start) as client:
+        empty = client.get("/steady.xml")
+        assert "<item>" not in empty.text
+        assert (
+            client.get(
+                "/steady.xml", headers={"If-None-Match": empty.headers["etag"]}
+            ).status_code
+            == 304
+        )
+        start.write_text(str(time() - 1))
+        released = client.get(
+            "/steady.xml", headers={"If-None-Match": empty.headers["etag"]}
+        )
+        assert released.status_code == 200
+        assert "http://corpus-2:8080/articles/3" in released.text
+        assert (
+            client.get(
+                "/steady.xml", headers={"If-None-Match": released.headers["etag"]}
+            ).status_code
+            == 304
+        )
 
 
 def test_ignored_http_range_leaves_no_bundle(

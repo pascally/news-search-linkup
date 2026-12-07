@@ -15,7 +15,7 @@ from news_search.pipelines.indexing import Indexing
 from news_search.pipelines.ingest import Ingest
 from news_search.storage.articles import Store
 from news_search.storage.migrate import options, require_schema
-from news_search.storage.queue import Queue, feed_item
+from news_search.storage.queue import RECOVERY_PRIORITY, Queue, feed_item
 from news_search.telemetry import Telemetry, open_telemetry
 from news_search.wiring.database import configure_connection
 from news_search.wiring.embedding import build_embedder, build_index
@@ -173,7 +173,7 @@ async def _open_worker(
         @app.task(
             name="recover",
             queue="maintenance",
-            priority=10,
+            priority=RECOVERY_PRIORITY,
             queueing_lock="maintenance:recover",
             lock="maintenance:recover",
             lock_mode="mutex",

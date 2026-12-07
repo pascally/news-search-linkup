@@ -1,7 +1,7 @@
 import json
 import logging
 import sys
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
@@ -170,6 +170,40 @@ class Telemetry:
             },
             exc_info=sys.exception() is not None,
         )
+
+
+@contextmanager
+def capture_stage_durations() -> Iterator[
+    tuple[Telemetry, Callable[[], dict[str, list[float]]]]
+]:
+    """Capture and drain span durations in milliseconds for a local benchmark."""
+    from opentelemetry.sdk.metrics import MeterProvider
+    from opentelemetry.sdk.trace import TracerProvider
+    from opentelemetry.sdk.trace.export import SimpleSpanProcessor
+    from opentelemetry.sdk.trace.export.in_memory_span_exporter import (
+        InMemorySpanExporter,
+    )
+
+    recorder = InMemorySpanExporter()
+    traces, metrics = TracerProvider(), MeterProvider()
+    traces.add_span_processor(SimpleSpanProcessor(recorder))
+
+    def read() -> dict[str, list[float]]:
+        spans = recorder.get_finished_spans()
+        recorder.clear()
+        durations: dict[str, list[float]] = {}
+        for span in spans:
+            if span.start_time is not None and span.end_time is not None:
+                durations.setdefault(span.name, []).append(
+                    (span.end_time - span.start_time) / 1_000_000
+                )
+        return durations
+
+    try:
+        yield Telemetry(traces, metrics), read
+    finally:
+        traces.shutdown()
+        metrics.shutdown()
 
 
 @contextmanager

@@ -1,0 +1,200 @@
+{
+  "hnsw_50": [
+    {
+      "matched": 9,
+      "total": 20,
+      "missed": [
+        "https://www.bbc.co.uk/news/articles/cm782xw1dw56o",
+        "https://www.bbc.co.uk/news/articles/cwvg2vqem094o",
+        "https://www.bbc.co.uk/news/articles/cmg46g5657e6o",
+        "https://www.bbc.co.uk/news/articles/cm894q94xy08o",
+        "https://www.bbc.co.uk/news/articles/c893rn6153qdo",
+        "https://www.bbc.co.uk/news/articles/cje39g12rprwo",
+        "https://www.theregister.com/offbeat/2026/12/05/excel-world-title-changes-hands-with-less-than-a-minute-on-the-clock/5314686",
+        "https://www.theregister.com/offbeat/2026/12/05/in-flight-entertainment-chickens-out-halfway-to-doha/5314332",
+        "https://www.theregister.com/ai-and-ml/2026/12/04/researchers-try-and-pin-down-exactly-how-fickle-ai-is-with-its-changing-answers/5314777",
+        "https://www.theregister.com/os-platforms/2026/12/04/fyshos-01-a-first-glimpse-of-tydes-all-new-all-go-desktop/5314728",
+        "https://www.theregister.com/os-platforms/2026/12/04/good-news-everyone-fortnite-on-linux-is-in-beta/5314701"
+      ],
+      "eval_p95_ms": {
+        "search.parse": 0.007981549999999999,
+        "search.embed": 6.2618952000000005,
+        "search.words": 1.57168365,
+        "search.vectors": 11.684522600000001,
+        "search.fuse": 0.10859165000000001,
+        "search.load": 0.66025385,
+        "search": 18.610623550000003
+      },
+      "ok": 400,
+      "busy": 0,
+      "other": 0,
+      "missed_sends": 0,
+      "load_p95_ms": {
+        "search.parse": 0.013925350000000001,
+        "search.embed": 8.787283350000001,
+        "search.words": 4.00393925,
+        "search.vectors": 6.16801875,
+        "search.fuse": 0.27581279999999997,
+        "search.load": 1.4883646000000001,
+        "search": 16.177695799999995
+      }
+    },
+    {
+      "ok": 400,
+      "busy": 0,
+      "other": 0,
+      "missed_sends": 0,
+      "load_p95_ms": {
+        "search.parse": 0.01425205,
+        "search.embed": 8.363570800000002,
+        "search.words": 3.6795880999999997,
+        "search.vectors": 6.38325835,
+        "search.fuse": 0.29657259999999996,
+        "search.load": 1.58928095,
+        "search": 16.57882295
+      }
+    },
+    {
+      "ok": 400,
+      "busy": 0,
+      "other": 0,
+      "missed_sends": 0,
+      "load_p95_ms": {
+        "search.parse": 0.0095881,
+        "search.embed": 8.59999435,
+        "search.words": 3.8994774000000003,
+        "search.vectors": 5.46632295,
+        "search.fuse": 0.29588365,
+        "search.load": 1.5096101000000002,
+        "search": 15.77083365
+      }
+    }
+  ],
+  "hnsw_200": [
+    {
+      "matched": 15,
+      "total": 20,
+      "missed": [
+        "https://www.bbc.co.uk/news/articles/cm782xw1dw56o",
+        "https://www.bbc.co.uk/news/articles/cwvg2vqem094o",
+        "https://www.theregister.com/offbeat/2026/12/05/in-flight-entertainment-chickens-out-halfway-to-doha/5314332",
+        "https://www.theregister.com/ai-and-ml/2026/12/04/researchers-try-and-pin-down-exactly-how-fickle-ai-is-with-its-changing-answers/5314777",
+        "https://www.theregister.com/os-platforms/2026/12/04/good-news-everyone-fortnite-on-linux-is-in-beta/5314701"
+      ],
+      "eval_p95_ms": {
+        "search.parse": 0.006387500000000001,
+        "search.embed": 6.43481045,
+        "search.words": 2.7650764499999996,
+        "search.vectors": 12.63852675,
+        "search.fuse": 0.34782325000000003,
+        "search.load": 1.9047580499999999,
+        "search": 20.864770200000002
+      },
+      "ok": 400,
+      "busy": 0,
+      "other": 0,
+      "missed_sends": 0,
+      "load_p95_ms": {
+        "search.parse": 0.01425415,
+        "search.embed": 8.5015253,
+        "search.words": 2.75218185,
+        "search.vectors": 9.89457325,
+        "search.fuse": 0.28454615,
+        "search.load": 2.4053958499999997,
+        "search": 19.9102667
+      }
+    },
+    {
+      "ok": 400,
+      "busy": 0,
+      "other": 0,
+      "missed_sends": 0,
+      "load_p95_ms": {
+        "search.parse": 0.01396215,
+        "search.embed": 7.9306298,
+        "search.words": 2.43060805,
+        "search.vectors": 9.44282085,
+        "search.fuse": 0.27717050000000004,
+        "search.load": 1.35947675,
+        "search": 19.17060205
+      }
+    },
+    {
+      "ok": 400,
+      "busy": 0,
+      "other": 0,
+      "missed_sends": 0,
+      "load_p95_ms": {
+        "search.parse": 0.01442115,
+        "search.embed": 9.12479825,
+        "search.words": 3.3005940499999995,
+        "search.vectors": 12.90064165,
+        "search.fuse": 0.3070215,
+        "search.load": 1.9863681000000002,
+        "search": 24.54713095
+      }
+    }
+  ],
+  "exact": [
+    {
+      "matched": 18,
+      "total": 20,
+      "missed": [
+        "https://www.bbc.co.uk/news/articles/cm782xw1dw56o",
+        "https://www.bbc.co.uk/news/articles/cwvg2vqem094o"
+      ],
+      "eval_p95_ms": {
+        "search.parse": 0.00508605,
+        "search.embed": 6.6760351,
+        "search.words": 12.270774999999999,
+        "search.vectors": 187.39977470000002,
+        "search.fuse": 0.2480396,
+        "search.load": 4.394479499999999,
+        "search": 201.49188544999998
+      },
+      "ok": 307,
+      "busy": 93,
+      "other": 0,
+      "missed_sends": 0,
+      "load_p95_ms": {
+        "search.parse": 0.014442099999999998,
+        "search.embed": 9.4881212,
+        "search.words": 11.2971333,
+        "search.vectors": 246.56267060000002,
+        "search.fuse": 0.2477418,
+        "search.load": 6.928899899999999,
+        "search": 263.8452837
+      }
+    },
+    {
+      "ok": 311,
+      "busy": 89,
+      "other": 0,
+      "missed_sends": 0,
+      "load_p95_ms": {
+        "search.parse": 0.013146,
+        "search.embed": 9.600271,
+        "search.words": 10.8631245,
+        "search.vectors": 237.663333,
+        "search.fuse": 0.24072899999999997,
+        "search.load": 6.381188,
+        "search": 253.19789649999998
+      }
+    },
+    {
+      "ok": 285,
+      "busy": 115,
+      "other": 0,
+      "missed_sends": 0,
+      "load_p95_ms": {
+        "search.parse": 0.016375,
+        "search.embed": 9.876783399999999,
+        "search.words": 14.3921828,
+        "search.vectors": 300.04619180000003,
+        "search.fuse": 0.31242559999999997,
+        "search.load": 7.761749999999999,
+        "search": 324.771533
+      }
+    }
+  ]
+}
