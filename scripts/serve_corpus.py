@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import cast
 from urllib.parse import urlsplit
 
-from scripts.prepare_corpus import LANES, CorpusPlan
+from scripts.prepare_corpus import FAKE_SITE_COUNT, CorpusPlan
 
 
 def article_page(title: str, body: str, canonical: str) -> str:
@@ -45,7 +45,7 @@ class CorpusHandler(BaseHTTPRequestHandler):
         page = re.fullmatch(r"/articles/([0-9]{1,6})", path)
         server = cast(CorpusServer, self.server)
         with closing(sqlite3.connect(server.database, uri=True)) as connection:
-            if feed is not None and int(feed[1]) < LANES:
+            if feed is not None and int(feed[1]) < FAKE_SITE_COUNT:
                 self.feed(connection, int(feed[1]), server.bulk_count)
                 return
             if page is not None:
@@ -100,7 +100,9 @@ def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     with CorpusServer((args.host, 8080), args.bundle) as server:
         logging.getLogger(__name__).info(
-            "Serving frozen corpus on %s:8080 across %s RSS feeds", args.host, LANES
+            "Serving frozen corpus on %s:8080 across %s RSS feeds",
+            args.host,
+            FAKE_SITE_COUNT,
         )
         server.serve_forever()
 

@@ -59,4 +59,6 @@ One section per step. My prompt names the step; this file holds the detail, and 
   - Document the 256-token embedding limit and the risk of missing later details. Possible improvements are a model with a longer input window or one vector per passage.
   - Revisit search overload handling after step 6. Queueing, adaptive concurrency limits and per-client rate limits are possible improvements; the POC rejects excess searches immediately with one counter.
   - `docs/retrospective.md` says what I would simplify, and which rule would have prevented it.
-- **Notes:** Try running word search while the model embeds the query only if step 6 shows that embedding dominates search time.
+- **Notes:**
+  - Try running word search while the model embeds the query only if step 6 shows that embedding dominates search time.
+  - Stabilize the checks that have failed intermittently when Grafana returns partial traces, replay hits its deadline, or the worker startup recovery test finds no claimable poll.

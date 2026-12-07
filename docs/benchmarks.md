@@ -2,6 +2,12 @@
 
 One section per measurement, written when a question needs a number. Each records the question, the command and committed script that ran it, the machine and versions, the number of runs and their spread, the limiting resource, and what the result does not cover.
 
+## Step 6: replay corpus
+
+**Why a replayed corpus.** The targets are set at 100,000 indexed articles. Real feeds would take months to supply that many, and fetching them at replay speed would burden publishers. The frozen corpus contains 99,964 openly licensed Newswire articles from 1878 to 1930 and 36 saved eval articles. Eight local fake sites each serve their own RSS feed and article pages. The real worker ingests those pages, the database stores them, and the API searches them. This measures the pipeline's capacity under local conditions.
+
+**Limitations.** We take the first qualifying articles in each year's cached slice and require at least 50 words. The modern eval articles stand out among the 1878–1930 text, making the known-item check easier than it would be on modern news.
+
 ## Step 5: search smoke and known articles
 
 The Compose smoke check ran one search for `Europa Clipper` against the 16 indexed saved-response variants. The API returned ten distinct articles. Grafana received all seven search spans and the API instance's 200 ms histogram bucket. The script sampled peak anonymous API memory at 246,689,792 bytes, about 235 MiB, under the 512 MiB cap. Reproduce with `make check-stack` on the fixture stack. The local Docker host exposed 12 cores.

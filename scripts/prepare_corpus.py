@@ -18,7 +18,8 @@ import httpx
 ROOT = Path(__file__).resolve().parents[1]
 PLAN = ROOT / "eval/newswire.json"
 EVAL_ARTICLES = ROOT / "eval/articles.json"
-LANES = 8
+# The per-site lock allows one job at a time per host, so the replay uses separate hosts.
+FAKE_SITE_COUNT = 8
 RECORD_END = b"\n    },\n"
 XML_CONTROLS = re.compile(r"[\x00-\x1f\ud800-\udfff\ufffe\uffff]")
 
@@ -119,7 +120,7 @@ def bundle_rows(
         yield from newswire_articles(plan["ranges"], read)
 
     for id_, (canonical, title, body) in enumerate(articles(), start=1):
-        lane = (id_ - 1) % LANES
+        lane = (id_ - 1) % FAKE_SITE_COUNT
         url = f"http://corpus-{lane}:8080/articles/{id_}"
         yield id_, lane, url, url if canonical is None else canonical, title, body
 
