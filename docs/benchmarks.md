@@ -53,7 +53,7 @@ At 20 searches per second, each cap ran three 20-second holds. The table shows t
 | 2 | 365 ms | 802 ms (764–816 ms) | 74.2% |
 | 4 | 380 ms | 840 ms (802–871 ms) | 51.2% |
 
-Cap four missed the 200 ms p95 target at the first ramp step, 10 requests per second. It had an 838 ms p95 and returned 503 for 26 of 201 requests. The worker and paced feed ran throughout. Every timed search window counted zero new vectors. Latency already exceeded the target in those windows between index writes. The cap comparison during concurrent index writes remains open.
+Cap four missed the 200 ms p95 target at the first ramp step, 10 requests per second. It had an 838 ms p95 and returned 503 for 26 of 201 requests. The worker and paced feed ran throughout. Every timed search window counted zero newly vectorized rows. A cap comparison that confirms overlap with vector writes remains open.
 
 Peak sampled anonymous memory was 397 MiB for the worker, 239 MiB for the API, 139 MiB for Postgres and 670 MiB for Grafana. The collector accepted 709,047 spans with zero refused spans or failed exports. Tempo grew by about 331 MiB. The Grafana container used 3,158 CPU-seconds between the before and after samples.
 
