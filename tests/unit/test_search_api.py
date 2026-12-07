@@ -1,29 +1,29 @@
 import asyncio
-from collections.abc import AsyncIterator, Sequence
+import sys
+from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 
 import httpx
 import pytest
-from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
-from opentelemetry.sdk.trace import ReadableSpan
-from opentelemetry.sdk.trace.export import SpanExportResult
 
 from news_search.api.app import create_app
-from news_search.config import load_config
-from news_search.model import Hit, InvalidQuery
+from news_search.cli import main
+from news_search.model import Hit, Query
 from news_search.rank.fusion import fuse
-from news_search.wiring.search import SearchCall, search_once
+from news_search.wiring.search import SearchCall
 
 
 def test_fusion_rewards_overlap_and_orders_equal_scores_by_id() -> None:
-    assert fuse((2, 1, 5), (1, 2, 6), limit=10) == (1, 2, 5, 6)
-    assert fuse((), (6, 5), limit=1) == (6,)
-    assert fuse((), (), limit=10) == ()
+    assert fuse((2, 1, 5), (1, 2, 6), limit=10, rank_constant=60) == (1, 2, 5, 6)
+    assert fuse((), (6, 5), limit=1, rank_constant=60) == (6,)
+    assert fuse((), (), limit=10, rank_constant=60) == ()
 
 
 def test_article_outside_both_top_tens_can_win() -> None:
-    assert fuse((*range(1, 11), 99), (*range(11, 21), 99), limit=1) == (99,)
+    assert fuse(
+        (*range(1, 11), 99), (*range(11, 21), 99), limit=1, rank_constant=60
+    ) == (99,)
 
 
 def test_equal_reciprocal_scores_break_ties_by_id() -> None:
@@ -31,14 +31,14 @@ def test_equal_reciprocal_scores_break_ties_by_id() -> None:
     vectors = list(range(200, 250))
     words[5], vectors[38] = 2, 2
     words[11], vectors[27] = 1, 1
-    assert fuse(tuple(words), tuple(vectors), limit=2) == (1, 2)
+    assert fuse(tuple(words), tuple(vectors), limit=2, rank_constant=60) == (1, 2)
 
 
 def test_overload_replies_before_held_search_finishes_and_releases_capacity() -> None:
     async def scenario() -> None:
         entered, release = asyncio.Event(), asyncio.Event()
 
-        async def search(q: str | None) -> tuple[Hit, ...]:
+        async def search(q: str | Query | None) -> tuple[Hit, ...]:
             if q == "held":
                 entered.set()
                 await release.wait()
@@ -87,23 +87,12 @@ def test_overload_replies_before_held_search_finishes_and_releases_capacity() ->
     asyncio.run(scenario())
 
 
-def test_cli_search_exports_under_its_own_service(
-    monkeypatch: pytest.MonkeyPatch,
+def test_cli_rejects_invalid_query_with_unavailable_database(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    config = load_config({"NEWS_OTLP_ENDPOINT": "http://127.0.0.1:1"})
-    services: list[object] = []
-
-    def export(
-        exporter: OTLPSpanExporter, spans: Sequence[ReadableSpan]
-    ) -> SpanExportResult:
-        services.extend(
-            span.resource.attributes["service.name"]
-            for span in spans
-            if span.name == "search" and span.resource is not None
-        )
-        return SpanExportResult.SUCCESS
-
-    monkeypatch.setattr(OTLPSpanExporter, "export", export)
-    with pytest.raises(InvalidQuery):
-        asyncio.run(search_once(config, " "))
-    assert services == ["news-cli"]
+    monkeypatch.setattr(sys, "argv", ["news", "search", " "])
+    monkeypatch.setenv(
+        "NEWS_SEARCH_DATABASE_URL", "postgresql://news:news@127.0.0.1:1/wrong"
+    )
+    assert main() == 2
+    assert "1 to 500 characters" in capsys.readouterr().err

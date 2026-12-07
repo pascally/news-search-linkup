@@ -36,6 +36,7 @@ ALLOWED = {
         "process",
         "storage",
         "pipelines",
+        "query.parse",
         "telemetry",
         "embed",
         "index",

@@ -42,7 +42,7 @@ def main() -> int:
         config = load_config(os.environ)
         setup_logging(config.log_level)
         if args.command == "search":
-            return _search(config, args.query)
+            return asyncio.run(_search(config, args.query))
         if args.command == "eval":
             return _eval(config)
         if args.command == "serve":
@@ -83,14 +83,17 @@ def main() -> int:
     return 0 if all(service["ok"] is True for service in health.values()) else 1
 
 
-def _search(config: Config, query: str) -> int:
-    from news_search.wiring.search import result_fields, search_once
+async def _search(config: Config, raw: str) -> int:
+    from news_search.wiring.search import open_search, parse_search_query, result_fields
 
     try:
-        hits = asyncio.run(search_once(config, query))
+        query = parse_search_query(raw)
     except InvalidQuery as exc:
         sys.stderr.write(str(exc) + "\n")
         return 2
+    try:
+        async with open_search(config, service_name="news-cli") as search:
+            hits = await search(query)
     except Exception:
         sys.stderr.write("Search failed. Run news doctor --search.\n")
         return 1

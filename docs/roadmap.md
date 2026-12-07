@@ -50,6 +50,7 @@ One section per step. My prompt names the step; this file holds the detail, and 
 - **Notes:**
   - Corpus: a saved, openly licensed news corpus replayed as RSS. A candidate is [Newswire](https://huggingface.co/datasets/dell-research-harvard/newswire) (Dell Research Harvard, CC BY 4.0), through 1930. CC-NEWS has unclear reuse terms.
   - Load: k6, with an arrival-rate ramp, then a hold at 20 searches a second.
+  - Keep the cap at four for now. Compare caps of 1, 2 and 4 at 20 searches a second with ingestion running. Report p95 and the 503 rate for each cap.
   - The whole run stays under one hour (Benchmarks rule).
   - Two PRs: freeze the corpus, then measure.
 

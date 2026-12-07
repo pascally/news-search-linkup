@@ -2,6 +2,8 @@ import asyncio
 import json
 import os
 import subprocess
+import sys
+from collections.abc import Sequence
 from dataclasses import replace
 from datetime import UTC, datetime
 from functools import partial
@@ -11,10 +13,14 @@ from urllib.parse import quote
 import httpx
 import psycopg
 import pytest
+from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
+from opentelemetry.sdk.trace import ReadableSpan
+from opentelemetry.sdk.trace.export import SpanExportResult
 from psycopg import sql
 from psycopg.conninfo import conninfo_to_dict
 
 from news_search.api.app import create_app
+from news_search.cli import main
 from news_search.config import load_config
 from news_search.model import Article
 from news_search.process.dedup import content_hash
@@ -26,17 +32,20 @@ from tests.storage_support import storing
 SEEN = datetime(2026, 12, 5, 15, 54, tzinfo=UTC)
 
 
-def run_news(database: str, *args: str) -> subprocess.CompletedProcess[str]:
+def database_url(database: str) -> str:
     params = conninfo_to_dict(database)
     user, password, name = (
         quote(str(params[key]), safe="") for key in ("user", "password", "dbname")
     )
-    url = f"postgresql://{user}:{password}@{params['host']}:{params['port']}/{name}"
+    return f"postgresql://{user}:{password}@{params['host']}:{params['port']}/{name}"
+
+
+def run_news(database: str, *args: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         ["news", *args],
         env={
             **os.environ,
-            "NEWS_SEARCH_DATABASE_URL": url,
+            "NEWS_SEARCH_DATABASE_URL": database_url(database),
             "NEWS_DATABASE_URL": "postgresql://news:news@127.0.0.1:1/wrong",
             "NEWS_OTLP_ENDPOINT": "",
         },
@@ -195,3 +204,28 @@ def test_search_pool_requests_fifty_hnsw_candidates(database: str) -> None:
             assert len(await index.nearest((1.0,) + (0.0,) * 383, limit=50)) == 50
 
     asyncio.run(scenario())
+
+
+def test_cli_search_exports_under_its_own_service(
+    database: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    migrate(database)
+    monkeypatch.setattr(sys, "argv", ["news", "search", "Europa"])
+    monkeypatch.setenv("NEWS_SEARCH_DATABASE_URL", database_url(database))
+    monkeypatch.setenv("NEWS_OTLP_ENDPOINT", "http://127.0.0.1:1")
+    services: list[object] = []
+
+    def export(
+        exporter: OTLPSpanExporter, spans: Sequence[ReadableSpan]
+    ) -> SpanExportResult:
+        services.extend(
+            span.resource.attributes["service.name"]
+            for span in spans
+            if span.name == "search" and span.resource is not None
+        )
+        return SpanExportResult.SUCCESS
+
+    monkeypatch.setattr(OTLPSpanExporter, "export", export)
+    assert main() == 0
+    assert services == ["news-cli"]
