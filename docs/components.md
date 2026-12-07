@@ -113,3 +113,10 @@ Postgres documents [stored generated word-search columns and GIN indexes](https:
 Procrastinate acknowledges the task after its handler returns. Keep that normal path. A committed vector and its job acknowledgement use separate transactions, as article storage and fetch acknowledgement already do. This replaces the earlier proposal for atomic index writes and job completion. The generated word-search column needs no acknowledgement at all.
 
 The approved replay measurement uses 3 CPUs and 3 concurrent single-article calls on the 12-core Docker host. It reached 43.0 to 43.4 articles a second within 512 MiB. Keep native per-article jobs; no batching coordinator is needed. Defaults are one inference and one CPU; CI uses the same CPU setting as Compose. See the [runs and limits](benchmarks.md#step-4-embedding-capacity-gate).
+
+## Components for step 6
+
+| Need | Choice | Alternative | Why |
+|---|---|---|---|
+| Saved corpus | Pinned Newswire byte ranges and one local SQLite file | Download whole yearly files and save one HTML file per article | The same small manifest works with the local cache or Hugging Face. SQLite keeps the text in one file and lets the local server read one page at a time. |
+| Search load | Approved k6 | A Python request driver | k6 can schedule requests at a fixed rate while responses slow down and report missed sends. |

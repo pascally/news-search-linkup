@@ -296,3 +296,26 @@ Compose points search at its Postgres service unless you set a search database U
 In Grafana, find the search trace with `{ resource.service.name = "news-api" && name = "search" }`. Query `news_search_duration_seconds_count` or the histogram buckets for durations by outcome. The buckets include 100 ms and 200 ms, the two latency targets. Filter by `job="news-api"` for server latency. CLI searches report under `news-cli`. Rejected requests do not start a search trace. Stage failures are logged in the trace and clients receive a generic error.
 
 `news eval` reads `eval/queries.csv` and `eval/baseline.json` from the repository directory. Use it against a database containing the saved evaluation articles. The [evaluation integration check](../eval/README.md) seeds a disposable database through the worker and runs the command. Step 6 measures performance and checks relevance on the larger corpus.
+
+## Prepare the benchmark corpus
+
+From the repository root, run one of these commands to create a new bundle directory. The cache command reads only local files. The other command requests the same byte ranges from the pinned Hugging Face revision.
+
+```sh
+uv run --offline --no-sync python -m scripts.prepare_corpus build/newswire-corpus \
+  --cache ~/Documents/ChatGPT/datasets/newswire-cache
+uv run --offline --no-sync python -m scripts.prepare_corpus build/newswire-corpus
+```
+
+The cache names use `YEAR_data_clean.json.START-END.raw`, where `END` is the first byte outside the file. The preparer checks each selected range and both expected URL lists against [`eval/newswire.json`](../eval/newswire.json). It reports a missing or changed range and publishes the bundle only after all checks pass.
+
+The bundle contains `articles.sqlite`, the plan in `manifest.json`, and the ordered `bulk-urls.txt` and `steady-urls.txt` lists. It is generated under `build/` and stays outside Git. Newswire supplies a fixed sample from 1878 through 1930 under CC BY 4.0. The sample uses the first qualifying records in each pinned range. It prefers cleaned text and takes the first twelve words as a title. The 36 eval articles keep their saved titles, text and canonical URLs. [Newswire source and license](https://huggingface.co/datasets/dell-research-harvard/newswire)
+
+To inspect the bundle locally, run:
+
+```sh
+uv run --offline --no-sync python -m scripts.serve_corpus build/newswire-corpus
+curl -fsS http://127.0.0.1:8080/feeds/0.xml -o /tmp/newswire-feed.xml
+```
+
+Eight RSS feeds list the 100,000 bulk articles. Their links use `corpus-0` through `corpus-7` on port 8080. The benchmark will point those hostnames at the local server inside Compose, so the existing worker can treat them as eight sites. The 1,000 articles in `steady-urls.txt` have local pages and are reserved for the later timed release.
