@@ -1,0 +1,100 @@
+{
+  "command": "python -m scripts.replay_ingestion --verify-restart --runs 1",
+  "setup": "Same saved fixture and isolated Postgres instance. Each revision ran against an empty disposable database.",
+  "runs": {
+    "main": {
+      "revision": "ad4b4a2",
+      "cases": [
+        {
+          "mode": "baseline",
+          "stage": "fetch",
+          "articles": 16,
+          "fetch_jobs": 16,
+          "index_jobs": 16,
+          "vectors": 16,
+          "rerun_identical": true,
+          "committed_before_ack": 0,
+          "recovery_seconds": null,
+          "drain_seconds": 4.033599707996473,
+          "trace_id": "06160c0c0d70640b2f120a1f0e9510f4",
+          "run": 1
+        },
+        {
+          "mode": "crash",
+          "stage": "fetch",
+          "articles": 16,
+          "fetch_jobs": 16,
+          "index_jobs": 16,
+          "vectors": 16,
+          "rerun_identical": true,
+          "committed_before_ack": 8,
+          "recovery_seconds": 1.6680708749918267,
+          "drain_seconds": 1.7039699170272797,
+          "trace_id": "d603f646d44c8c3086f039b993a37833",
+          "run": 1
+        },
+        {
+          "mode": "graceful",
+          "stage": "fetch",
+          "articles": 16,
+          "fetch_jobs": 16,
+          "index_jobs": 16,
+          "vectors": 16,
+          "rerun_identical": true,
+          "committed_before_ack": 8,
+          "recovery_seconds": null,
+          "drain_seconds": 1.7026245000306517,
+          "trace_id": "e597081b2fe0fcae5f363da4b5613290",
+          "run": 1
+        }
+      ]
+    },
+    "branch": {
+      "revision": "8df0aa7",
+      "cases": [
+        {
+          "mode": "baseline",
+          "stage": "fetch",
+          "articles": 16,
+          "fetch_jobs": 16,
+          "index_jobs": 16,
+          "vectors": 16,
+          "rerun_identical": true,
+          "committed_before_ack": 0,
+          "recovery_seconds": null,
+          "drain_seconds": 2.3326504580909386,
+          "trace_id": "69f9ac27317f7ab8f18709b219ecf675",
+          "run": 1
+        },
+        {
+          "mode": "crash",
+          "stage": "fetch",
+          "articles": 16,
+          "fetch_jobs": 16,
+          "index_jobs": 16,
+          "vectors": 16,
+          "rerun_identical": true,
+          "committed_before_ack": 8,
+          "recovery_seconds": 1.9007764999987558,
+          "drain_seconds": 1.7239195419242606,
+          "trace_id": "fa52d7b06b3f31c3c043a890c8b5ef74",
+          "run": 1
+        },
+        {
+          "mode": "graceful",
+          "stage": "fetch",
+          "articles": 16,
+          "fetch_jobs": 16,
+          "index_jobs": 16,
+          "vectors": 16,
+          "rerun_identical": true,
+          "committed_before_ack": 8,
+          "recovery_seconds": null,
+          "drain_seconds": 1.4828636250458658,
+          "trace_id": "7070a6980d626e19a91b7222158ee65f",
+          "run": 1
+        }
+      ]
+    }
+  }
+}

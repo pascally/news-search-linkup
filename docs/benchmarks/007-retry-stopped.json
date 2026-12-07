@@ -1,0 +1,61 @@
+{
+  "started_at": "2026-12-07T16:21:14.701284+00:00",
+  "host": "macOS-26.7.3-arm64-arm-64bit-Mach-O",
+  "docker_cores": 12,
+  "other_compose_projects": [],
+  "host_load_at_start": [
+    11.8251953125,
+    20.55126953125,
+    19.67822265625
+  ],
+  "status": "stopped",
+  "reason": "The replay worker stopped with exit code 1; OOMKilled=False",
+  "elapsed_seconds": 977.6261590409558,
+  "kill_checkpoint": {
+    "stored": 50109,
+    "searchable": 50106,
+    "queued": 49890,
+    "running": 4,
+    "failed": 0,
+    "seconds_after_launch": 942.2660443340428,
+    "worker_state": {
+      "Status": "exited",
+      "Running": false,
+      "ExitCode": 137,
+      "OOMKilled": false,
+      "Error": "",
+      "StartedAt": "2026-12-07T16:21:51.434976875Z",
+      "FinishedAt": "2026-12-07T16:37:03.93908134Z"
+    }
+  },
+  "resources": {
+    "worker": {
+      "anon_peak_bytes": 419184640,
+      "samples": 184
+    },
+    "api": {
+      "anon_peak_bytes": 0,
+      "samples": 0
+    },
+    "postgres": {
+      "anon_peak_bytes": 141213696,
+      "samples": 186
+    },
+    "grafana": {
+      "anon_peak_bytes": 731860992,
+      "samples": 186
+    },
+    "corpus": {
+      "anon_peak_bytes": 67661824,
+      "samples": 186
+    }
+  },
+  "two_minute_check": {
+    "observed_seconds": 120.12466025003232,
+    "searchable": 5846,
+    "articles_per_second": 48.66611058738397,
+    "drain_articles_per_second": 64.64990949025523,
+    "projected_total_seconds": 2544.0639366108962
+  },
+  "postgres_error": "canceling statement due to statement timeout in procrastinate_fetch_job_v2"
+}

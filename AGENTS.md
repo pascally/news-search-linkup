@@ -12,11 +12,11 @@ Five numbers a user would notice. They are estimates until the final end-to-end 
 
 | What | Target | How it is checked | Status |
 |---|---|---|---|
-| Response time | p95 under 200 ms, p50 around 100 ms | Server side, with 100k articles indexed | Passed. The cold ramp measured 18 ms p50 and 35 ms p95 at 20/s with indexing active. |
-| Search load | The response-time target holds at 20 searches a second with ingestion running; report the rate where it breaks | Load test ramping up the rate; overload returns errors quickly instead of piling up | Passed at 20/s with zero 503s. The first failing step was 80/s, with 3 of 1,601 requests returning 503. |
-| Freshness | 95% of articles searchable within 10 min of appearing in their feed | Feeds polled every 5 min | Passed. 70 of 70 within ten minutes. The slowest took 5 min 3 s. |
+| Response time | p95 under 200 ms, p50 around 100 ms | Server side, with 100k articles indexed | Passed with indexing active. At 20/s the cold ramps measured 18–19 ms p50 and 35.5–42.8 ms p95. |
+| Search load | The response-time target holds at 20 searches a second with ingestion running; report the rate where it breaks | Load test ramping up the rate; overload returns errors quickly instead of piling up | Both cold ramps had zero 503s at 20/s. The first 503s came at 80/s in the original ramp and 40/s in the repeat. |
+| Freshness | 95% of articles searchable within 10 min of appearing in their feed | Feeds polled every 5 min | Passed. Both runs made all 70 timed articles searchable within ten minutes. The slowest took 5 min 4 s. |
 | Ingestion | 100k articles a day | Replay of a saved corpus: live feeds supply far fewer | Passed on replay. 100,000 became searchable in 29 min 34 s, at 56.4/s. |
-| Reliability | A crash loses nothing and duplicates nothing | At scale: kill the worker halfway through a replay of the saved corpus, restart, compare with the expected list, and report the time to drain | Passed. All 100,000 URLs and current vectors after SIGKILL, with no duplicates. Drained in 12 min 43 s. |
+| Reliability | A crash loses nothing and duplicates nothing | At scale: kill the worker halfway through a replay of the saved corpus, restart, compare with the expected list, and report the time to drain | The completed replay recovered 100,000 articles without duplicates in 12 min 43 s after the kill. The latest full retry stopped on a Postgres job claim timeout after restart. A 16-article restart check passed on `main` and the cleanup branch. |
 
 ### Resource budgets
 
@@ -118,6 +118,7 @@ One open PR at a time, branched from an up-to-date `main`. Between spec and PR, 
 - **Skills** are in `.agents/skills`; Claude Code reads the same files through the `.claude/skills` link. Call one by name (`$name` in Codex, `/name` in Claude Code), or read its `SKILL.md` when it is not loaded. Use `ponytail-review` before code PRs, `ponytail-audit` for the simplification pass at roadmap step 7, `show-me-your-work` for decisions, `principle-test-behavior-not-implementation` for tests, `benchmark-checklist` for performance numbers, `teach` for the Walkthrough comment and when I ask to understand a PR or a part of the system (it calls `how`, `why` and `unslop`). Others only when I ask.
 - **Reports:** start with the outcome in one sentence (done, blocked, or a question). Then at most five bullets: what changed, how it was verified, what needs me. Details go in the PR. Plain words, at most one question.
 - **Writing:** specs, PR descriptions and docs are read by someone new to the project. Use short, plain sentences that say what happens ("saved copies of real feed responses, parsed offline"), not packed phrases ("recorded bytes"). Run `unslop` on them before you stop.
+- **Documentation:** docs describe the current system. History lives in PRs and `docs/decisions.tsv`.
 
 ## GitHub
 

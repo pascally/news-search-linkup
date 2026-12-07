@@ -1,0 +1,328 @@
+{
+  "hnsw_50": [
+    {
+      "matched": 9,
+      "total": 20,
+      "missed": [
+        "https://www.bbc.co.uk/news/articles/cm782xw1dw56o",
+        "https://www.bbc.co.uk/news/articles/cwvg2vqem094o",
+        "https://www.bbc.co.uk/news/articles/cmg46g5657e6o",
+        "https://www.bbc.co.uk/news/articles/cm894q94xy08o",
+        "https://www.bbc.co.uk/news/articles/c893rn6153qdo",
+        "https://www.bbc.co.uk/news/articles/cje39g12rprwo",
+        "https://www.theregister.com/offbeat/2026/12/05/excel-world-title-changes-hands-with-less-than-a-minute-on-the-clock/5314686",
+        "https://www.theregister.com/offbeat/2026/12/05/in-flight-entertainment-chickens-out-halfway-to-doha/5314332",
+        "https://www.theregister.com/ai-and-ml/2026/12/04/researchers-try-and-pin-down-exactly-how-fickle-ai-is-with-its-changing-answers/5314777",
+        "https://www.theregister.com/os-platforms/2026/12/04/fyshos-01-a-first-glimpse-of-tydes-all-new-all-go-desktop/5314728",
+        "https://www.theregister.com/os-platforms/2026/12/04/good-news-everyone-fortnite-on-linux-is-in-beta/5314701"
+      ],
+      "eval_p95_ms": {
+        "search.parse": 0.015300000000000001,
+        "search.embed": 6.261300000000001,
+        "search.words": 10.0585,
+        "search.vectors": 160.68845000000002,
+        "search.fuse": 0.48635,
+        "search.load": 9.42695,
+        "search": 183.61995
+      },
+      "ok": 401,
+      "busy": 0,
+      "other": 0,
+      "missed_sends": 0,
+      "load_p95_ms": {
+        "search.parse": 0.032,
+        "search.embed": 7.637,
+        "search.words": 9.527,
+        "search.vectors": 9.394,
+        "search.fuse": 0.249,
+        "search.load": 6.779,
+        "search": 26.695
+      }
+    },
+    {
+      "ok": 401,
+      "busy": 0,
+      "other": 0,
+      "missed_sends": 0,
+      "load_p95_ms": {
+        "search.parse": 0.029000000000000005,
+        "search.embed": 7.402,
+        "search.words": 10.184,
+        "search.vectors": 11.931,
+        "search.fuse": 0.263,
+        "search.load": 6.906000000000001,
+        "search": 28.402
+      }
+    },
+    {
+      "ok": 401,
+      "busy": 0,
+      "other": 0,
+      "missed_sends": 0,
+      "load_p95_ms": {
+        "search.parse": 0.032,
+        "search.embed": 7.505,
+        "search.words": 7.895,
+        "search.vectors": 9.098,
+        "search.fuse": 0.273,
+        "search.load": 6.659,
+        "search": 23.816999999999997
+      }
+    }
+  ],
+  "hnsw_200": [
+    {
+      "matched": 15,
+      "total": 20,
+      "missed": [
+        "https://www.bbc.co.uk/news/articles/cm782xw1dw56o",
+        "https://www.bbc.co.uk/news/articles/cwvg2vqem094o",
+        "https://www.theregister.com/offbeat/2026/12/05/in-flight-entertainment-chickens-out-halfway-to-doha/5314332",
+        "https://www.theregister.com/ai-and-ml/2026/12/04/researchers-try-and-pin-down-exactly-how-fickle-ai-is-with-its-changing-answers/5314777",
+        "https://www.theregister.com/os-platforms/2026/12/04/good-news-everyone-fortnite-on-linux-is-in-beta/5314701"
+      ],
+      "eval_p95_ms": {
+        "search.parse": 0.01405,
+        "search.embed": 5.602799999999999,
+        "search.words": 6.69895,
+        "search.vectors": 74.48939999999999,
+        "search.fuse": 0.22154999999999997,
+        "search.load": 7.7033499999999995,
+        "search": 86.669
+      },
+      "ok": 401,
+      "busy": 0,
+      "other": 0,
+      "missed_sends": 0,
+      "load_p95_ms": {
+        "search.parse": 0.031,
+        "search.embed": 7.647,
+        "search.words": 9.778,
+        "search.vectors": 12.812000000000001,
+        "search.fuse": 0.34,
+        "search.load": 7.108,
+        "search": 31.37
+      }
+    },
+    {
+      "ok": 395,
+      "busy": 5,
+      "other": 0,
+      "missed_sends": 0,
+      "load_p95_ms": {
+        "search.parse": 0.030999999999999996,
+        "search.embed": 7.5531,
+        "search.words": 10.366900000000001,
+        "search.vectors": 14.0501,
+        "search.fuse": 0.29159999999999997,
+        "search.load": 6.9151,
+        "search": 33.58429999999999
+      }
+    },
+    {
+      "ok": 400,
+      "busy": 0,
+      "other": 0,
+      "missed_sends": 0,
+      "load_p95_ms": {
+        "search.parse": 0.033,
+        "search.embed": 7.591799999999999,
+        "search.words": 8.981849999999998,
+        "search.vectors": 11.34135,
+        "search.fuse": 0.2476,
+        "search.load": 7.615799999999999,
+        "search": 28.48795
+      }
+    }
+  ],
+  "hnsw_400": [
+    {
+      "matched": 15,
+      "total": 20,
+      "missed": [
+        "https://www.bbc.co.uk/news/articles/cm782xw1dw56o",
+        "https://www.bbc.co.uk/news/articles/cwvg2vqem094o",
+        "https://www.theregister.com/offbeat/2026/12/05/in-flight-entertainment-chickens-out-halfway-to-doha/5314332",
+        "https://www.theregister.com/ai-and-ml/2026/12/04/researchers-try-and-pin-down-exactly-how-fickle-ai-is-with-its-changing-answers/5314777",
+        "https://www.theregister.com/os-platforms/2026/12/04/good-news-everyone-fortnite-on-linux-is-in-beta/5314701"
+      ],
+      "eval_p95_ms": {
+        "search.parse": 0.016200000000000003,
+        "search.embed": 5.505850000000001,
+        "search.words": 6.874699999999999,
+        "search.vectors": 24.546,
+        "search.fuse": 0.24985,
+        "search.load": 5.71545,
+        "search": 33.56995
+      },
+      "ok": 401,
+      "busy": 0,
+      "other": 0,
+      "missed_sends": 0,
+      "load_p95_ms": {
+        "search.parse": 0.032,
+        "search.embed": 7.472,
+        "search.words": 11.071,
+        "search.vectors": 16.84,
+        "search.fuse": 0.267,
+        "search.load": 6.708000000000001,
+        "search": 33.8
+      }
+    },
+    {
+      "ok": 401,
+      "busy": 0,
+      "other": 0,
+      "missed_sends": 0,
+      "load_p95_ms": {
+        "search.parse": 0.026000000000000002,
+        "search.embed": 7.176,
+        "search.words": 9.264,
+        "search.vectors": 15.174,
+        "search.fuse": 0.261,
+        "search.load": 6.247000000000001,
+        "search": 30.609
+      }
+    },
+    {
+      "ok": 361,
+      "busy": 40,
+      "other": 0,
+      "missed_sends": 0,
+      "load_p95_ms": {
+        "search.parse": 0.034,
+        "search.embed": 15.369000000000002,
+        "search.words": 125.931,
+        "search.vectors": 116.824,
+        "search.fuse": 0.36700000000000005,
+        "search.load": 51.458,
+        "search": 263.256
+      }
+    }
+  ],
+  "hnsw_800": [
+    {
+      "matched": 17,
+      "total": 20,
+      "missed": [
+        "https://www.bbc.co.uk/news/articles/cm782xw1dw56o",
+        "https://www.bbc.co.uk/news/articles/cwvg2vqem094o",
+        "https://www.theregister.com/offbeat/2026/12/05/in-flight-entertainment-chickens-out-halfway-to-doha/5314332"
+      ],
+      "eval_p95_ms": {
+        "search.parse": 0.010150000000000001,
+        "search.embed": 3.8791499999999997,
+        "search.words": 11.82265,
+        "search.vectors": 29.8253,
+        "search.fuse": 0.19210000000000002,
+        "search.load": 5.7017,
+        "search": 46.56229999999999
+      },
+      "ok": 401,
+      "busy": 0,
+      "other": 0,
+      "missed_sends": 0,
+      "load_p95_ms": {
+        "search.parse": 0.031,
+        "search.embed": 7.388999999999999,
+        "search.words": 10.44,
+        "search.vectors": 23.584,
+        "search.fuse": 0.332,
+        "search.load": 7.627999999999999,
+        "search": 42.68600000000001
+      }
+    },
+    {
+      "ok": 400,
+      "busy": 0,
+      "other": 0,
+      "missed_sends": 0,
+      "load_p95_ms": {
+        "search.parse": 0.027000000000000003,
+        "search.embed": 7.193199999999999,
+        "search.words": 7.6678,
+        "search.vectors": 19.198150000000002,
+        "search.fuse": 0.271,
+        "search.load": 6.3263,
+        "search": 33.49255
+      }
+    },
+    {
+      "ok": 324,
+      "busy": 77,
+      "other": 0,
+      "missed_sends": 0,
+      "load_p95_ms": {
+        "search.parse": 0.029849999999999998,
+        "search.embed": 24.8475,
+        "search.words": 178.7234,
+        "search.vectors": 207.84949999999998,
+        "search.fuse": 0.6093,
+        "search.load": 98.41445,
+        "search": 405.6557
+      }
+    }
+  ],
+  "exact": [
+    {
+      "matched": 18,
+      "total": 20,
+      "missed": [
+        "https://www.bbc.co.uk/news/articles/cm782xw1dw56o",
+        "https://www.bbc.co.uk/news/articles/cwvg2vqem094o"
+      ],
+      "eval_p95_ms": {
+        "search.parse": 0.014150000000000001,
+        "search.embed": 5.6431499999999994,
+        "search.words": 10.2753,
+        "search.vectors": 122.56325000000001,
+        "search.fuse": 0.3162,
+        "search.load": 7.223949999999999,
+        "search": 143.7269
+      },
+      "ok": 333,
+      "busy": 68,
+      "other": 0,
+      "missed_sends": 0,
+      "load_p95_ms": {
+        "search.parse": 0.016,
+        "search.embed": 6.789000000000001,
+        "search.words": 27.4282,
+        "search.vectors": 351.54540000000003,
+        "search.fuse": 0.2742,
+        "search.load": 16.988400000000002,
+        "search": 390.9704
+      }
+    },
+    {
+      "ok": 384,
+      "busy": 17,
+      "other": 0,
+      "missed_sends": 0,
+      "load_p95_ms": {
+        "search.parse": 0.017,
+        "search.embed": 5.909,
+        "search.words": 15.035599999999999,
+        "search.vectors": 188.43605,
+        "search.fuse": 0.237,
+        "search.load": 13.2446,
+        "search": 214.46204999999998
+      }
+    },
+    {
+      "ok": 370,
+      "busy": 30,
+      "other": 0,
+      "missed_sends": 0,
+      "load_p95_ms": {
+        "search.parse": 0.017,
+        "search.embed": 6.3136,
+        "search.words": 17.245500000000003,
+        "search.vectors": 209.25279999999998,
+        "search.fuse": 0.29464999999999997,
+        "search.load": 14.947849999999999,
+        "search": 233.3488
+      }
+    }
+  ]
+}

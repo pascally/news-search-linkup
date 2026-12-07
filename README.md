@@ -1,6 +1,6 @@
 # News search engine
 
-A backend for ranked, text-only news search: articles come in from RSS feeds, and a search returns the most relevant ones. The focus is a reliable backend (ingestion, freshness, reliability, observability), then latency. Relevance is not tuned: better ranking can plug in later without touching ingestion. Multimodal search is future work.
+A backend for text-only news search. It reads RSS feeds, indexes articles and returns ranked results. The focus is reliable ingestion and fresh articles, with traces and metrics to show where work slows down.
 
 ## Quick start
 
@@ -23,30 +23,23 @@ make check-integration  # tests that need local services
 
 CI runs the same two commands on every PR and on `main`.
 
-## Roadmap
+## Measured on 100,000 articles
 
-Detail per step: [docs/roadmap.md](docs/roadmap.md).
+- Search p95 was 35.5 and 42.8 ms at 20 searches a second while indexing. The two cold ramps first returned 503s at 80 and 40 searches a second.
+- The completed replay took 29 min 34 s and recovered all 100,000 articles without duplicates. The latest retry stopped on a job claim timeout after restarting the worker.
+- All 70 timed arrivals were searchable within ten minutes. Search found 17 of 20 known articles in the top ten.
 
-| # | Step | Status |
-|---|---|---|
-| 1 | RSS discovery | Built; saved feeds parse offline |
-| 2 | Fetch and extract | Polite fetching and article extraction built |
-| 3 | Storage, queue and worker; Compose, telemetry, local Grafana | Built; Compose, linked traces, JSON logs and local Grafana |
-| 4 | Embeddings and index | Built |
-| 5 | Search API | Built |
-| 6 | Final measurement of the targets, including a crash during a full replay | |
-| 7 | What was left out, scaling path, simplification pass | |
+[Benchmark method and limits](docs/benchmarks.md) · [Scaling path](docs/components.md)
 
 ## Where to look
 
-- [AGENTS.md](AGENTS.md): targets and working rules
-- [docs/roadmap.md](docs/roadmap.md): what each step delivers
-- [docs/architecture.md](docs/architecture.md): data flow and diagrams
-- [docs/components.md](docs/components.md): choices per stage, and when to switch
-- [docs/decisions.tsv](docs/decisions.tsv): decisions and why
-- [docs/operations.md](docs/operations.md): settings, services, queries, runbook
-- [docs/process.md](docs/process.md): how the project is built with a coding agent
+- [Architecture](docs/architecture.md) and [operations](docs/operations.md).
+- [How this was built](docs/process.md), [roadmap](docs/roadmap.md) and [decisions](docs/decisions.tsv).
 
 ## What was left out
 
-Written at the end of the project (roadmap step 7).
+- Recent-only retention can wait. The full index fit the local resource budget at 100,000 articles.
+- Article recrawls would add publisher requests. The worker keeps one current article per canonical URL from the pages it fetches.
+- Queued searches and per-client rate limits can wait. The API returns 503 when all four slots are busy.
+- Passage vectors and a reranker would add work. The known-item check is enough for the current backend goal.
+- Multimodal search, accounts, pagination, filters and result caching are outside the text-search POC.

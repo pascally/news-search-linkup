@@ -173,9 +173,9 @@ uv run --offline --no-sync python scripts/replay_ingestion.py --verify-restart
 
 This takes under five minutes on the development machine. It uses local Postgres at `NEWS_TEST_DATABASE_URL`, defaulting to the disposable service on port 55432. The database user must create and drop temporary databases. Every publisher response is supplied by an HTTP mock using saved fixtures. No public connection is made.
 
-Each of three repetitions runs normal ingestion, SIGKILL and SIGTERM against separate temporary databases. The worker pauses after eight of sixteen article commits, before acknowledging that fetch job. The SIGKILL case restarts after an accelerated 0.5-second stale threshold. The SIGTERM case releases the paused job and verifies that it succeeds before exit, then restarts to finish the queued work. All cases compare canonical URLs and text hashes, pending index jobs, discovery times and counts after replaying the feed again. Indexing jobs remain pending.
+Each of three repetitions runs normal ingestion, SIGKILL and SIGTERM against separate temporary databases. The worker pauses after eight of sixteen article commits, before acknowledging that fetch job. The SIGKILL case restarts after an accelerated 0.5-second stale threshold. The SIGTERM case releases the paused job, verifies that it succeeds before exit, and restarts the worker to finish the queue. All cases check that every article has a current vector and exactly one completed index job. Replaying the feed must preserve the URLs, hashes, discovery times and vectors without adding jobs.
 
-Use `--runs 1` for the shorter CI check and `--output PATH` to save the JSON report. Recovery time runs from SIGKILL until the original job is requeued. Drain time runs from worker start, or restart in the interrupted cases, until all sixteen fetch jobs are acknowledged. This is a correctness check on a small synthetic corpus. See [benchmarks](benchmarks.md) for the full replay.
+Use `--runs 1` for the shorter CI check and `--output PATH` to save the JSON report. Recovery time runs from SIGKILL until the original job is requeued. Drain time runs from worker start, or restart in the interrupted cases, until all fetch and index jobs succeed. This is a correctness check on a small synthetic corpus. See [benchmarks](benchmarks.md) for the full replay.
 
 ## Compose and telemetry
 
