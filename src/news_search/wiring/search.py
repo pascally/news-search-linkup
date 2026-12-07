@@ -27,12 +27,14 @@ HNSW_EF_SEARCH = 800
 
 
 @asynccontextmanager
-async def search_index(config: Config) -> AsyncIterator[PostgresIndex]:
+async def search_index(
+    config: Config, *, ef_search: int = HNSW_EF_SEARCH
+) -> AsyncIterator[PostgresIndex]:
     await require_schema(config.search_database_url, config.db_timeout_seconds)
 
     connection_options = options(config.db_timeout_seconds)
     # This is the smallest tested graph search within one hit of exact at 100k.
-    connection_options["options"] += f" -c hnsw.ef_search={HNSW_EF_SEARCH}"
+    connection_options["options"] += f" -c hnsw.ef_search={ef_search}"
     pool = AsyncConnectionPool[AsyncConnection[tuple[object, ...]]](
         conninfo=config.search_database_url,
         min_size=1,

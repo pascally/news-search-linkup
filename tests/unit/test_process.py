@@ -57,6 +57,7 @@ def test_real_security_page_excludes_comments_navigation_and_footer() -> None:
         "https://bad.example:bad/x",
         "https://bad.example/a b",
         "https://bad.example/a\nb",
+        "\n../story",
     ],
 )
 def test_missing_or_invalid_metadata_url_uses_final_response(

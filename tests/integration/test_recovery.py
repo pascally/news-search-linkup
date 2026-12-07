@@ -4,7 +4,7 @@ import os
 import subprocess
 import sys
 from dataclasses import replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import httpx
@@ -177,6 +177,7 @@ def test_failed_jobs_retry_natively_with_context_and_healthy_progress(
 
 def test_startup_recovers_stalled_jobs_and_coalesces_the_next_poll(
     database: str,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     migrate(database)
 
@@ -184,7 +185,13 @@ def test_startup_recovers_stalled_jobs_and_coalesces_the_next_poll(
         app = App(connector=PsycopgConnector(conninfo=database))
         async with app.open_async():
             queue = Queue(app)
-            await queue.poll(FEED)
+            # The worker clock can be ahead of the database clock.
+            with monkeypatch.context() as clock:
+                clock.setattr(
+                    "procrastinate.utils.utcnow",
+                    lambda: datetime.now(UTC) + timedelta(seconds=5),
+                )
+                await queue.poll(FEED)
             dead_worker = await app.job_manager.register_worker()
             stalled = await app.job_manager.fetch_job(
                 queues=["poll"], worker_id=dead_worker

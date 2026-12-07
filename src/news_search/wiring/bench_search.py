@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import os
 from math import inf, isfinite
 from typing import TypedDict, cast
 
@@ -11,10 +12,9 @@ from news_search.wiring.bench_runtime import Stack, command
 
 Histogram = dict[float, int]
 K6_VERSION = "1.3.0"
-WARMUP = 5
+TARGET_RATE = 20
 HOLD_SECONDS = 20
-CAP_ORDER = (1, 2, 4, 2, 4, 1, 4, 1, 2)
-RAMP_RATES = (10, 20, 30, 40, 60, 80)
+RAMP_RATES = (10, 20, 30, 40, 60, 80, 100, 120, 160, 200)
 
 
 class PromSample(TypedDict):
@@ -41,6 +41,7 @@ class Hold(ClientCounts):
     server_histogram: dict[str, int]
     server_note: str | None
     busy_percent: float | None
+    indexed_before_hold: int
     indexed_during_hold: int
 
 
@@ -112,11 +113,7 @@ async def wait_histogram(
             await asyncio.sleep(0.5)
 
 
-async def open_trial(
-    stack: Stack, client: httpx.AsyncClient, grafana: str, cap: int, warmup_query: str
-) -> tuple[str, str, Histogram]:
-    previous = set(await histograms(client, grafana))
-    stack.env["NEWS_SEARCH_CONCURRENCY"] = str(cap)
+async def start_cold_api(stack: Stack) -> str:
     await stack.run(
         "up",
         "-d",
@@ -128,19 +125,17 @@ async def open_trial(
         "api",
         limit_seconds=40,
     )
-    api = f"http://{await stack.address('api', 8000)}"
-    for _ in range(WARMUP):
-        response = await client.get(f"{api}/search", params={"q": warmup_query})
-        response.raise_for_status()
-    instance, baseline = await wait_histogram(
-        client, grafana, excluded=previous, total=WARMUP
-    )
-    return api, instance, baseline
+    return f"http://{await stack.address('api', 8000)}"
 
 
-async def send_hold(
-    stack: Stack, api: str, queries: list[str], rate: int, seconds: int
-) -> ClientCounts:
+async def require_k6() -> str:
+    version = await command("k6", "version", limit_seconds=5)
+    if version.split()[1] != f"v{K6_VERSION}":
+        raise ValueError(f"Install k6 v{K6_VERSION} to run this benchmark")
+    return version
+
+
+async def send_hold(api: str, queries: list[str], rate: int) -> ClientCounts:
     output = await command(
         "k6",
         "run",
@@ -148,13 +143,17 @@ async def send_hold(
         "--no-color",
         "--no-usage-report",
         "scripts/bench_search.js",
-        limit_seconds=seconds + 15,
+        limit_seconds=HOLD_SECONDS + 15,
         env={
-            **stack.env,
+            **{
+                name: value
+                for name, value in os.environ.items()
+                if not name.startswith("K6_")
+            },
             "BENCH_API": api,
             "BENCH_QUERIES": json.dumps(queries),
             "BENCH_RATE": str(rate),
-            "BENCH_SECONDS": str(seconds),
+            "BENCH_SECONDS": str(HOLD_SECONDS),
         },
     )
     counts = cast(ClientCounts, json.loads(output))
@@ -164,17 +163,18 @@ async def send_hold(
 
 
 async def server_hold(
-    client: httpx.AsyncClient, grafana: str, instance: str, before: Histogram, ok: int
+    client: httpx.AsyncClient,
+    grafana: str,
+    previous_instances: set[str],
+    before: Histogram,
+    ok: int,
 ) -> tuple[Histogram, Histogram]:
     if ok == 0:
         return {limit: 0 for limit in before}, before
-    previous = set(await histograms(client, grafana)) - {instance}
-    selected, after = await wait_histogram(
-        client, grafana, excluded=previous, total=before[inf] + ok
+    _, after = await wait_histogram(
+        client, grafana, excluded=previous_instances, total=before.get(inf, 0) + ok
     )
-    if selected != instance:
-        raise ValueError("The API instance changed during the measured hold")
-    return histogram_delta(before, after, expected=ok), after
+    return histogram_delta(before or dict.fromkeys(after, 0), after, expected=ok), after
 
 
 def exceeded_target(hold: Hold) -> bool:

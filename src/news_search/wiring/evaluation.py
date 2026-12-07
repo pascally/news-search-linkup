@@ -14,9 +14,13 @@ class Evaluation(TypedDict):
     passed: bool
 
 
-async def evaluate(config: Config, directory: Path) -> Evaluation:
+def load_evaluation_queries(directory: Path) -> list[tuple[str, str]]:
     with (directory / "queries.csv").open(encoding="utf-8", newline="") as stream:
-        queries = [(row["query"], row["url"]) for row in csv.DictReader(stream)]
+        return [(row["query"], row["url"]) for row in csv.DictReader(stream)]
+
+
+async def evaluate(config: Config, directory: Path) -> Evaluation:
+    queries = load_evaluation_queries(directory)
     baseline = json.loads((directory / "baseline.json").read_text(encoding="utf-8"))
     minimum = baseline["matched"]
     if (

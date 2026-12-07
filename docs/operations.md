@@ -1,15 +1,10 @@
 # Operations
 
-How to run, configure and inspect the system. The README keeps only the quick start; every setting, port, query and runbook step lives here. Each PR that adds a setting or an operational step updates this page.
+Run, configure and inspect the local stack.
 
-## First setup
+## Start the stack
 
-Run once, when the repository is created:
-
-1. Check that `GH_TOKEN="$(gh auth token --user pascally)" gh api user --jq .login` returns `pascally`, and that `git config user.email` returns its noreply address. Otherwise stop.
-2. `make setup`, then `make check`: both pass.
-3. Create the private repository `pascally/news-search-linkup` with no README or licence, add it as `origin`, commit everything on `main` as "Initial commit: scaffold, rules and project skills", and push.
-4. Turn on automatic deletion of merged branches.
+Follow the [quick start](../README.md#quick-start). Compose starts Postgres, runs migrations, and starts the worker, API and Grafana. The port and memory settings are below.
 
 ## Settings
 
@@ -39,21 +34,13 @@ uv run news doctor
 
 Prints JSON with the installed version, the loaded settings and the reachable services, and exits nonzero with a remedy when something is wrong.
 
-## Services, ports and credentials
+## Inspecting discovery
 
-None yet: Postgres, the worker and local Grafana arrive with roadmap step 3.
-
-## Inspecting the system
-
-Step 1 parses saved feed responses offline. It adds no command, service or setting. Feed snapshots and their sources are listed in `tests/fixtures/feeds/README.md`.
-
-For each parse, a parser problem or skipped entries produce one warning with the feed URL and all reasons. Usable entries are still returned. A response with no usable entries returns no items. A clean response produces no warning. There is no warning suppression across separate parses. JSON logs and trace IDs arrive with step 3.
-
-Grafana queries, SQL inspection queries and recovery steps are added here by the PR that makes them possible.
+A parse with malformed input or skipped entries logs one warning naming the feed and all reasons. Usable entries still become fetch jobs. The [saved feed fixtures](../tests/fixtures/feeds/README.md) cover normal and damaged replies offline.
 
 ## Polite fetching
 
-Step 2's first PR adds a Fetcher library, not a running worker or a new CLI command. `open_fetcher` in `wiring/ingest.py` owns one HTTPX client and returns the Fetcher contract. Reuse that context for the worker lifetime so concurrent articles share site limits, robots rules and cooldowns. Step 3 will provide that worker.
+Each worker opens one HTTPX fetcher. Its requests share site limits, robots rules and cooldowns for the worker's lifetime.
 
 `NEWS_FETCH_USER_AGENT` sets the complete User-Agent header. The default links to the repository owner's public GitHub profile, so publishers can identify the operator without access to this private repository. When running it yourself, set your crawler name and a public contact page that you maintain. Check that the page opens without signing in.
 
@@ -69,11 +56,9 @@ The longer of our configured minimum and a known `Crawl-delay` spaces requests. 
 
 A 429 or 503 can pause all new requests to that hostname through `Retry-After`. Seconds and HTTP dates are accepted. Past dates mean no extra pause. The configured maximum caps long pauses. An invalid value appears in the fetch failure. The fetcher makes one attempt; the worker owns retries.
 
-`FetchError` carries the URL, reason and optional HTTP status. Each failed public fetch logs one warning naming its source. Cancellation releases network capacity and propagates to the caller. If robots work is already running in a thread, cancellation waits for it to finish before releasing its CPU slot. State is local to this fetcher instance; it is not preserved across restarts. JSON logging, traces and dead letters arrive with step 3.
+`FetchError` carries the URL, reason and optional HTTP status. Each failed public fetch logs one warning naming its source. Cancellation releases network capacity and propagates to the caller. If robots work is already running in a thread, cancellation waits for it to finish before releasing its CPU slot. State is local to this fetcher instance; it is not preserved across restarts.
 
 ## Article extraction
-
-Step 2's second PR adds extraction functions and a callable made by `build_extractor(config.extract_concurrency, logger)`. Create that callable once and reuse it for all articles in a worker. It accepts a `FetchedPage` and its original `FeedItem`. The worker itself arrives in step 3.
 
 `extract(page)` returns `ExtractedContent` with only the page's title, text, canonical URL and content hash. It accepts no feed item. After the thread returns, the bounded callable combines that content with the original `FeedItem` to build the `Article`.
 
@@ -83,36 +68,26 @@ The metadata URL is resolved against the final response URL. A missing or invali
 
 The content hash is SHA-256 of the title and full body, encoded together as UTF-8 JSON. Each field uses LF line endings and has surrounding whitespace trimmed. Interior spaces are kept. The returned `Article` retains the extracted text, feed URL and original discovery time. Its fields cannot be changed.
 
-Extraction runs through `asyncio.to_thread`, so the event loop remains available and the calling context follows the work. The configured concurrency must be a positive integer. Cancellation waits for a running thread to finish before releasing its slot, including when cancelled again. Cancelling queued work starts no extraction. CPU and memory capacity remain unmeasured; the default is provisional.
+Extraction runs through `asyncio.to_thread`, so the event loop remains available and the calling context follows the work. The configured concurrency must be a positive integer. Cancellation waits for a running thread to finish before releasing its slot, including when cancelled again. Cancelling queued work starts no extraction.
 
-Saved pages and their sources are in `tests/fixtures/pages/README.md`. Replaying them with a new processor produces the same articles and content keys. Storage, retries and the crash-and-restart worker check arrive in step 3.
+Saved pages and their sources are in `tests/fixtures/pages/README.md`. Replaying them with a new processor produces the same articles and content keys.
 
 ## Storage and worker
 
-Step 3 PR 1 adds `news migrate` and `news worker`. Procrastinate 3.12.0, Psycopg 3.3.9 and Alembic 1.20.1 are pinned. Alembic runs both the application migrations and Procrastinate's bundled migrations. A session advisory lock serializes migration commands. Queue migrations are irreversible; back up the database before upgrading it.
+`news migrate` runs the application migrations and Procrastinate's bundled migrations through Alembic. `news worker` polls feeds and runs queued jobs. A session advisory lock serializes migration commands. Queue migrations are irreversible; back up the database before upgrading it.
 
 | Variable | Default | Effect |
 |---|---|---|
 | `NEWS_DATABASE_URL` | `postgresql://news:news@localhost:5432/news` | Storage and queue database |
-| `NEWS_SEARCH_DATABASE_URL` | Main database URL | Separate URL reserved for the search process |
+| `NEWS_SEARCH_DATABASE_URL` | Main database URL | Database URL for search reads |
 | `NEWS_FEED_URLS` | Empty | Comma-separated HTTP or HTTPS feed URLs; required by the worker |
 | `NEWS_POLL_SECONDS` | `300` | Delay from a poll's start to its next scheduled job |
 | `NEWS_WORKER_CONCURRENCY` | `8` | Maximum active polling and article jobs in this process |
 | `NEWS_DB_TIMEOUT_SECONDS` | `10` | Connection, statement, lock and pool wait deadlines |
 
-Limits are provisional. Counts are positive integers and durations are positive finite seconds. Configuration reports omit database userinfo, query parameters and fragments. `news doctor` still reports configuration only; database health checks and Compose arrive in PR 3.
+Limits are provisional. Counts are positive integers and durations are positive finite seconds. Configuration reports omit database userinfo, query parameters and fragments.
 
-For now, start an existing local Postgres database or use this disposable test service. Port 55432 avoids the usual local Postgres port. No account is needed.
-
-```sh
-docker run --name news-search-step3-test --rm -d \
-  -e POSTGRES_PASSWORD=news -e POSTGRES_USER=news -e POSTGRES_DB=news \
-  -p 127.0.0.1:55432:5432 postgres:18.3-alpine
-export NEWS_DATABASE_URL=postgresql://news:news@localhost:55432/news
-uv run news migrate
-export NEWS_FEED_URLS=https://feeds.bbci.co.uk/news/world/rss.xml
-uv run news worker
-```
+When running Python on the host against Compose, set `NEWS_DATABASE_URL=postgresql://news:news@127.0.0.1:55432/news`. The Compose worker already uses the service address.
 
 Migrations can be repeated. The worker refuses a missing or incompatible schema and gives a remedy. One worker consumes the `poll`, `fetch`, `index` and `maintenance` queues. Procrastinate and storage share one Psycopg connection pool for the worker lifetime, capped at worker concurrency plus two connections. Each storage operation commits or rolls back before returning its connection. Stop normally with Ctrl-C or SIGTERM to let Procrastinate drain running jobs. Startup and periodic recovery handle jobs left running after a hard kill.
 
@@ -122,7 +97,7 @@ Poll and fetch jobs use Procrastinate's mutex for the original hostname in their
 
 Articles use the canonical URL as their unique key. Equal text hashes add no index job. Changed text replaces the current article and queues its expected hash in the same transaction. Completing the discovery in that transaction makes repeated fetch delivery harmless, even after another URL updates the article. The hash does not prevent the original page download.
 
-Run `make check-integration` against local Postgres. Its default admin URL is `postgresql://news:news@localhost:55432/news`; override it with `NEWS_TEST_DATABASE_URL`. The test user must be able to create and drop temporary databases. The tests use saved feed and page responses through an HTTP mock, never publishers. CI starts the same Postgres image. Stop the disposable service with `docker stop news-search-step3-test` when finished.
+Run `make check-integration` against local Postgres. Its default admin URL is `postgresql://news:news@localhost:55432/news`; override it with `NEWS_TEST_DATABASE_URL`. The test user must be able to create and drop temporary databases. The tests use saved feed and page responses through an HTTP mock, never publishers. CI starts the same Postgres image.
 
 
 ## Worker concurrency
@@ -177,7 +152,7 @@ A fetch job first reads its discovery completion marker. If it is already comple
 
 Recovery runs at startup and once a minute. Its native priority is higher than ordinary ingestion jobs, so it is claimed at the next free slot instead of waiting behind an article backlog. A missing heartbeat or one older than the threshold makes its running jobs eligible. A live heartbeat protects long tasks. The heartbeat interval is the smaller of ten seconds and one third of the threshold. Normal termination drains active work. If the library's shutdown grace period expires, cancellation is retryable within the same attempt limit. Failed jobs are retained when that limit is exhausted.
 
-Procrastinate's native `failed` jobs are the dead-letter store. `delete_jobs="never"` retains the jobs and their event history. Their payloads keep the source, original discovery time and traceparent. The exception traceback is in the worker logs, not the job table. Keep those logs, for example with `uv run news worker 2>>worker.log`; centralized telemetry arrives in PR 3.
+Procrastinate's native `failed` jobs are the dead-letter store. `delete_jobs="never"` retains the jobs and their event history. Their payloads keep the source, original discovery time and traceparent. Find the exception traceback in the worker's JSON logs or query it in Grafana.
 
 Use the native Procrastinate administration shell through this small launcher. It opens an app with our settings without requiring a global client. It adds no job commands. Procrastinate marks this shell experimental; its version is pinned.
 
@@ -200,7 +175,7 @@ This takes under five minutes on the development machine. It uses local Postgres
 
 Each of three repetitions runs normal ingestion, SIGKILL and SIGTERM against separate temporary databases. The worker pauses after eight of sixteen article commits, before acknowledging that fetch job. The SIGKILL case restarts after an accelerated 0.5-second stale threshold. The SIGTERM case releases the paused job and verifies that it succeeds before exit, then restarts to finish the queued work. All cases compare canonical URLs and text hashes, pending index jobs, discovery times and counts after replaying the feed again. Indexing jobs remain pending.
 
-Use `--runs 1` for the shorter CI check and `--output PATH` to save the JSON report. Recovery time runs from SIGKILL until the original job is requeued. Drain time runs from worker start, or restart in the interrupted cases, until all sixteen fetch jobs are acknowledged. This is a correctness check on a small synthetic corpus. The final scale and resource measurements remain in step 6.
+Use `--runs 1` for the shorter CI check and `--output PATH` to save the JSON report. Recovery time runs from SIGKILL until the original job is requeued. Drain time runs from worker start, or restart in the interrupted cases, until all sixteen fetch jobs are acknowledged. This is a correctness check on a small synthetic corpus. See [benchmarks](benchmarks.md) for the full replay.
 
 ## Compose and telemetry
 
@@ -231,7 +206,7 @@ Every poll and fetch consumer starts a new trace linked to its queued `tracepare
 
 Logs are JSON. They include trace and span IDs only when a valid span is active. Job failures also include source, job ID, attempt and outcome. Maintenance jobs have no source URL. Each polling attempt emits a summary or a source failure. The worker's retry policy supplies the same retry decision to queue scheduling, telemetry and the next-poll check.
 
-Known limitation: tracing is kept at 100%, with no application sampling policy. This is the accepted choice for the POC. Step 6 must measure telemetry CPU, memory, export volume and disk growth under the scale replay. Step 7 revisits sampling using those results. Sampling separate job traces independently can remove a producer trace that another retained trace links to. Trace sampling also leaves log and metric volume unchanged.
+Every job trace is exported. Sampling jobs independently could hide the producer trace a job links to. The measured CPU, memory and storage cost is in [benchmarks](benchmarks.md#ingestion-freshness-and-recovery).
 
 The counters are `news_articles_total` with `outcome=stored|duplicate|failed`, `news_retries_total` and `news_dead_letters_total`. They describe outcomes observed by the worker. They are best-effort telemetry, not a transactional audit of queue state. Retained failed jobs and their native events remain the source of truth.
 
@@ -253,9 +228,9 @@ Use default ports and `NEWS_FEED_URLS=http://fixtures:8000/feed NEWS_TELEMETRY_E
 
 ## Word and meaning indexes
 
-Step 4 consumes the existing index queue with plain Procrastinate tasks. Postgres keeps the generated word index current on article writes. Each index task embeds the title followed by the body using the pinned MiniLM model. It retains at most 256 tokens and stores 384 numbers. Word and cosine-vector reads return separate ranked lists; the search API arrives in step 5.
+Postgres keeps the generated word index current on article writes. Each index job embeds the title followed by the body using the pinned MiniLM model. It keeps at most 256 tokens and stores 384 numbers. Word and cosine-vector reads return separate ranked lists.
 
-Known limitation: the vector covers only the title and opening text that fit within 256 tokens. Meaning search can miss details later in an article. Word search covers the full article, but it does not guarantee a match for a paraphrase. This is accepted for the POC. Search quality has not yet been measured. Step 7 records a model with a longer input window or splitting articles into passages as possible improvements.
+Meaning search can miss details outside the model's 256-token window. Word search covers the full article. Longer input windows and passage vectors are [future options](components.md#known-limits).
 
 | Setting | Default | Meaning |
 |---|---|---|
@@ -325,7 +300,7 @@ uv run --offline --no-sync python -m scripts.serve_corpus build/newswire-corpus
 curl -fsS http://127.0.0.1:8080/feeds/0.xml -o /tmp/newswire-feed.xml
 ```
 
-Eight RSS feeds list the 100,000 bulk articles. Their links use `corpus-0` through `corpus-7` on port 8080. The benchmark will point those hostnames at the local server inside Compose, so the existing worker can treat them as eight sites. The 1,000 articles in `steady-urls.txt` have local pages and are reserved for the later timed release.
+Eight RSS feeds list the 100,000 bulk articles. Their links use `corpus-0` through `corpus-7` on port 8080. Compose points those hostnames to the local server. The worker treats them as eight sites. The 1,000 articles in `steady-urls.txt` have local pages and are reserved for the later timed release.
 
 ## Run the benchmark
 
@@ -335,28 +310,10 @@ With k6 v1.3.0 installed and the corpus prepared, run from the repository root:
 uv run --offline --no-sync news bench --output build/step6-measurement.json
 ```
 
-Allow 58 minutes from setup through cleanup. The command starts a disposable Compose project with fresh volumes and loopback ports. It gives the replay worker half the Docker cores, keeps the memory caps, and uses the frozen feeds on the local network. The first worker queues the bulk jobs through RSS. The runner analyzes the queue, then starts the regular worker. Both steps count toward the replay time. At two minutes it uses the drain rate to check whether there is time for recovery and the steady tests. An early stop saves a partial report and removes the benchmark stack.
+Allow 58 minutes from setup through cleanup. The runner warns if other Compose projects are already running because their load can slow the replay. It starts a disposable project with fresh volumes and loopback ports. The replay worker gets half the Docker cores. The first worker queues the bulk jobs through RSS. The runner analyzes the queue, then starts the regular worker. Both steps count toward the replay time. At two minutes it checks whether the drain rate leaves enough time for recovery and the steady tests. An early stop saves a partial report and removes the benchmark stack.
 
-If the replay completes, the command switches to the normal one-CPU worker, releases the reserved articles at the daily target rate and keeps five-minute polls. It rotates search caps of 1, 2 and 4 for three holds per cap. Server latency comes from the API histogram after removing warmup requests. The report also records 503s, other errors, missed sends, and how many articles became searchable during each hold. The freshness check polls for committed vectors once a second. The command samples process memory and records trace counts, Grafana CPU and Tempo disk use before and after the replay run.
+After the bulk queue drains, the one-CPU worker polls every five minutes and ingests new articles from a feed paced at 100,000 a day. The runner checks the first minute of arrivals against the freshness target.
 
-### Repeat the search ramp on a retained index
+The search phase reuses this index and records its starting vector count. It restarts Postgres to clear shared buffers and starts the API without a search warmup. The benchmark worker polls every five seconds so each 20-second k6 hold overlaps indexing. The runner records p50, p95, 503s, missed sends and newly searchable rows. It stops the ramp at the first failing rate after checking 20 searches/s. It runs the known-item eval on that index.
 
-Use the retained benchmark project and its mounted corpus and phase directories. Build the current app image as `news-search:bench`. Stop any worker using the 100k database. The commands below stop the API, copy the database and restart Postgres with empty shared buffers.
-
-```sh
-export NEWS_BENCH_CORPUS="$PWD/build/newswire-corpus"
-export NEWS_BENCH_PHASE="$PWD/build/pr10-search-phase"
-bench_compose() {
-  docker compose --env-file /dev/null -p news-pr10-search -f compose.yaml -f compose.bench.yaml "$@"
-}
-bench_compose stop api
-bench_compose exec -T postgres createdb -U news -T news news_ramp
-bench_compose up -d --wait --no-deps --force-recreate postgres
-uv run --offline --no-sync python -m scripts.bench_search_ramp \
-  --project news-pr10-search --corpus "$NEWS_BENCH_CORPUS" \
-  --phase "$NEWS_BENCH_PHASE" --database news_ramp \
-  --output build/search-ramp.json
-bench_compose up -d --wait --no-deps --force-recreate api
-```
-
-The runner starts a fresh API without a search warmup and times 20 seconds at each rate. The one-CPU worker polls every five seconds so each hold overlaps new embeddings from the paced feed. The runner stops that worker when the ramp ends. The last Compose command points the API back at the frozen index.
+The command samples anonymous memory and records trace counts, Grafana CPU and Tempo disk use. It saves results and removes its disposable stack. See [benchmarks](benchmarks.md) for results and the separate command that compares HNSW with exact search.

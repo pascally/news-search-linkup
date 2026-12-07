@@ -146,17 +146,20 @@ def test_telemetry_backend_has_metrics_linked_traces_and_source_logs(
                     )
                     if trace.status_code == 200 and key in logs.text:
                         payload = trace.json()
-                        text = json.dumps(payload)
-                        assert all(
-                            stage in text
-                            for stage in ('"fetch"', '"extract"', '"store"')
-                        )
                         spans = [
                             span
                             for batch in payload["batches"]
                             for scope in batch["scopeSpans"]
                             for span in scope["spans"]
                         ]
+                        # The trace can be visible before every span has arrived.
+                        if not {"job.fetch", "fetch", "extract", "store"} <= {
+                            span["name"] for span in spans
+                        } or not (
+                            "trace_id" in logs.text and "dead_letter" in logs.text
+                        ):
+                            await asyncio.sleep(0.5)
+                            continue
                         consumer = next(
                             span for span in spans if span["name"] == "job.fetch"
                         )
@@ -223,6 +226,9 @@ def test_telemetry_backend_has_metrics_linked_traces_and_source_logs(
                                 "/api/datasources/proxy/uid/news-traces/api/traces/"
                                 + indexed_traces[0]["traceID"]
                             )
+                            if indexed_trace.status_code == 404:
+                                await asyncio.sleep(0.5)
+                                continue
                             indexed_trace.raise_for_status()
                             indexed_spans = [
                                 span
@@ -230,9 +236,11 @@ def test_telemetry_backend_has_metrics_linked_traces_and_source_logs(
                                 for scope in batch["scopeSpans"]
                                 for span in scope["spans"]
                             ]
-                            assert {"job.index", "embed", "index"} <= {
+                            if not {"job.index", "embed", "index"} <= {
                                 span["name"] for span in indexed_spans
-                            }
+                            }:
+                                await asyncio.sleep(0.5)
+                                continue
                             indexed_root = next(
                                 span
                                 for span in indexed_spans
@@ -277,14 +285,21 @@ def test_telemetry_backend_has_metrics_linked_traces_and_source_logs(
                                 response = await api.get(
                                     f"/api/datasources/proxy/uid/news-traces/api/traces/{summary['traceID']}"
                                 )
+                                if response.status_code == 404:
+                                    break
                                 response.raise_for_status()
                                 root = next(
-                                    span
-                                    for batch in response.json()["batches"]
-                                    for scope in batch["scopeSpans"]
-                                    for span in scope["spans"]
-                                    if span["name"] == "job.fetch"
+                                    (
+                                        span
+                                        for batch in response.json()["batches"]
+                                        for scope in batch["scopeSpans"]
+                                        for span in scope["spans"]
+                                        if span["name"] == "job.fetch"
+                                    ),
+                                    None,
                                 )
+                                if root is None:
+                                    break
                                 attributes = {
                                     a["key"]: a["value"] for a in root["attributes"]
                                 }
@@ -296,6 +311,9 @@ def test_telemetry_backend_has_metrics_linked_traces_and_source_logs(
                                     base64.b64decode(root["links"][0]["traceId"]).hex()
                                     == feed_trace
                                 )
+                            if len(numbers) < 2:
+                                await asyncio.sleep(0.5)
+                                continue
                             assert sorted(numbers) == [1, 2]
                             failures = [
                                 json.loads(line)

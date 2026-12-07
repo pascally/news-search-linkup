@@ -32,7 +32,8 @@ class Queue:
                 lock=urlsplit(feed_url).hostname,
                 lock_mode="mutex",
                 queueing_lock=feed_url,
-                schedule_in={"seconds": delay},
+                # Immediate polls should not depend on clock agreement with Postgres.
+                schedule_in=None if delay == 0 else {"seconds": delay},
             ).defer_async(feed_url=feed_url, traceparent=traceparent)
 
     async def fetch(
