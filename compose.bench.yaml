@@ -7,6 +7,8 @@ services:
     image: news-search:bench
   worker:
     image: news-search:bench
+    entrypoint: []
+    command: ${NEWS_BENCH_WORKER_COMMAND:-news worker}
     restart: "no"
     depends_on:
       corpus: {condition: service_started}

@@ -17,13 +17,25 @@ On December 7, 2026, two attempts replayed the same frozen bundle on the arm64 M
 | [First](benchmarks/006-initial.json) | 97 s | 1 | 0 | 100,000 | 329 MiB |
 | [With failure logs](benchmarks/006-retry.json) | 88 s | 0 | 0 | 100,000 | 325 MiB |
 
-Both workers exited with code 1 before the two-minute rate check. Docker reported no out-of-memory kill. The retry logs show a database error while Procrastinate was claiming a job in `procrastinate_fetch_job_v2`. The retained log starts inside the traceback and leaves the original Postgres error unresolved. The last progress samples were about 41 seconds after worker launch.
+Both workers exited with code 1 before the two-minute rate check. Docker reported no out-of-memory kill. The retry logs show a database error while Procrastinate was claiming a job in `procrastinate_fetch_job_v2`. The retained log starts inside the traceback. The last progress samples were about 41 seconds after worker launch.
+
+A separate probe queued 100,000 fetch jobs with eight site locks in disposable PostgreSQL 18.7. The direct claim timed out at 10 seconds. One Procrastinate 3.12.0 worker also hit SQLSTATE `57014`, PostgreSQL's statement timeout, while claiming a job. The table had no planner statistics. After `ANALYZE`, the priority index was used and claims took 3 to 21 ms on an idle site and 28 to 29 ms with one site busy across the two probes. The migration lowers the queue's automatic analyze threshold. Rebuilds and benchmark discovery refresh the statistics explicitly after queueing.
 
 The replay stopped before halfway, so crash recovery and full-pipeline throughput remain unmeasured. Freshness, full-index eval, search latency, the 20 requests per second cap comparison and the search breaking point also remain unmeasured.
 
 The retry reported 35 received spans and zero refused spans or failed exports. Tempo grew from 24 to 220 KiB. Grafana used 70.3 CPU-seconds between those samples. This is the whole Grafana container during the failed replay. Sampled peak anonymous memory across both attempts was 71 MiB for Postgres, 436 MiB for Grafana and 53 MiB for the corpus server. The API did not start.
 
 A separate wiring check used 96 bulk articles and a small reserved feed. All 96 had current vectors and one completed job at each stage. The paced feed added six searchable articles. k6 returned 10 successful searches, matching 10 new observations in the API histogram. This check covers the local feed, database and measurement path on a small index.
+
+### Replay after refreshing queue statistics
+
+The [rerun](benchmarks/006-queue-stats.json) used the same host, corpus and six-CPU worker. Its estimate was 58 minutes. The initial polls queued all 100,000 fetch jobs in 31.4 seconds. Queue analysis took 0.19 seconds. Both count toward the replay clock.
+
+At 120.1 seconds the worker had stored 6,821 articles, about 77 per second since the drain started. It had saved zero vectors and had no failed jobs. Fetch and index jobs share the same priority, and Procrastinate claims the oldest eligible job at that priority. The initial fetch jobs were all queued before the index jobs they produced. The last worker logs show it still claiming those fetch jobs. With zero searchable articles, the runner could not project a finish and stopped. The stack was gone after 141 seconds.
+
+Crash recovery, freshness, full-index eval, search latency and the cap comparison still need a completed replay. The API did not start. Peak sampled anonymous memory was 331 MiB for the worker and 514 MiB for Grafana. The collector accepted 27,169 spans and reported zero refused spans or failed exports. Tempo grew from 24 to 3,708 KiB. Grafana used 178.6 CPU-seconds between those samples.
+
+The 96-article Compose check also passed with the new order. The first worker left exactly 96 fetch jobs ready, Postgres refreshed the queue statistics, and the regular worker saved all 96 vectors.
 
 ## Step 5: search smoke and known articles
 

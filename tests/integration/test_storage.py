@@ -36,9 +36,9 @@ def test_missing_or_newer_schema_has_a_remedy(database: str) -> None:
         asyncio.run(require_schema(database, 3))
     migrate(database)
     with psycopg.connect(database) as connection:
-        connection.execute(
-            "UPDATE alembic_version SET version_num = 'future' WHERE version_num = 'news_002'"
-        )
+        assert connection.execute(
+            "UPDATE alembic_version SET version_num = 'future' WHERE starts_with(version_num, 'news_') RETURNING version_num"
+        ).fetchall() == [("future",)]
     with pytest.raises(RuntimeError, match="schema"):
         asyncio.run(require_schema(database, 3))
 

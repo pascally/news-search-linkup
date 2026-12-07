@@ -9,6 +9,10 @@ from procrastinate.exceptions import AlreadyEnqueued
 from news_search.model import FeedItem
 
 
+async def analyze_jobs(connection: psycopg.AsyncConnection[tuple[object, ...]]) -> None:
+    await connection.execute("ANALYZE procrastinate_jobs")
+
+
 class Queue:
     def __init__(self, app: App) -> None:
         self.app = app

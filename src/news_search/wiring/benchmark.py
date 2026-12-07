@@ -22,6 +22,7 @@ from psycopg import Error as DatabaseError
 
 from news_search.config import load_config
 from news_search.storage.migrate import options
+from news_search.storage.queue import analyze_jobs
 from news_search.wiring.bench_runtime import (
     PROCESS_LIMITS,
     SECONDS_PER_ARTICLE,
@@ -136,6 +137,39 @@ async def sample_resources(stack: Stack, peaks: dict[str, dict[str, int]]) -> No
         await asyncio.sleep(5)
 
 
+async def prepare_replay(
+    stack: Stack,
+    database: AsyncConnection[tuple[object, ...]],
+    expected: int,
+    report: dict[str, object],
+) -> None:
+    started = monotonic()
+    stack.env["NEWS_BENCH_WORKER_COMMAND"] = "python -m scripts.bench_discovery"
+    await stack.run("up", "-d", "--no-deps", "worker")
+    await stack.run("wait", "worker", limit_seconds=RATE_CHECK_SECONDS)
+    del stack.env["NEWS_BENCH_WORKER_COMMAND"]
+    discovered = await progress(database)
+    report["initial_polls"] = {
+        **discovered,
+        "elapsed_seconds": monotonic() - started,
+    }
+    if discovered != {
+        "queued": expected,
+        "stored": 0,
+        "searchable": 0,
+        "running": 0,
+        "failed": 0,
+    }:
+        raise StopBenchmark("The initial RSS polls did not queue the frozen corpus")
+    analyzing = monotonic()
+    await analyze_jobs(database)
+    report["queue_analyze_seconds"] = monotonic() - analyzing
+    LOGGER.info(
+        "Initial RSS polls queued %s fetch jobs and queue statistics are current",
+        expected,
+    )
+
+
 async def replay(
     stack: Stack,
     database: AsyncConnection[tuple[object, ...]],
@@ -156,11 +190,13 @@ async def replay(
         "embedding_concurrency": embeddings,
         "fetch_min_delay_seconds": 0.001,
     }
-    await stack.run("up", "-d", "--no-deps", "worker")
     launched = monotonic()
+    expected = len(bundle.bulk)
+    await prepare_replay(stack, database, expected, report)
+    drain_started = monotonic()
+    await stack.run("up", "-d", "--force-recreate", "--no-deps", "worker")
     forecast_checked = False
     killed_at: float | None = None
-    expected = len(bundle.bulk)
     while True:
         state = await stack.worker_state()
         if state["Running"] is not True:
@@ -169,7 +205,8 @@ async def replay(
                 f"The replay worker stopped with exit code {state['ExitCode']}; OOMKilled={state['OOMKilled']}"
             )
         current = await progress(database)
-        elapsed = monotonic() - launched
+        sampled_at = monotonic()
+        elapsed = sampled_at - launched
         report["replay_progress"] = {**current, "elapsed_seconds": elapsed}
         if current["failed"] > 0:
             raise StopBenchmark(
@@ -178,9 +215,10 @@ async def replay(
         if not forecast_checked and elapsed >= RATE_CHECK_SECONDS:
             forecast_checked = True
             indexed = current["searchable"]
+            drain_elapsed = sampled_at - drain_started
             prediction = projected_finish(
-                elapsed=monotonic() - started,
-                observed_for=elapsed,
+                elapsed=sampled_at - started,
+                observed_for=drain_elapsed,
                 indexed=indexed,
                 expected=expected,
             )
@@ -188,6 +226,7 @@ async def replay(
                 "observed_seconds": elapsed,
                 "searchable": indexed,
                 "articles_per_second": indexed / elapsed,
+                "drain_articles_per_second": indexed / drain_elapsed,
                 "projected_total_seconds": prediction,
                 "worker_cgroup": await cgroup(stack, "worker"),
             }

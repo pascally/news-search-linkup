@@ -147,11 +147,13 @@ flowchart LR
 
 ## Benchmark run
 
-`news bench` runs the real services in a disposable Compose project. The bulk pass fills the database and tests recovery. The steady pass releases fresh articles through RSS while k6 sends searches. The runner writes its report before returning.
+`news bench` runs the real services in a disposable Compose project. The first worker polls the bulk feeds, then Postgres refreshes its queue statistics. The replay clock covers both steps. The regular worker drains the queue and tests recovery. The steady pass releases fresh articles through RSS while k6 sends searches.
 
 ```mermaid
 flowchart LR
-    Bundle["Frozen corpus"] --> Replay["Start bulk replay"]
+    Bundle["Frozen corpus"] --> Poll["Poll bulk RSS feeds"]
+    Poll --> Analyze["Refresh queue statistics"]
+    Analyze --> Replay["Start fetching and indexing"]
     Replay --> Gate{"Replay fits the time budget"}
     Replay -->|worker exits| Report["Save results and remove test stack"]
     Gate -->|yes| Recover["Test restart and finish replay"]
@@ -159,7 +161,7 @@ flowchart LR
     Gate -->|no| Report
     Steady --> Report
     classDef added fill:#E1F5EE,stroke:#0F6E56
-    class Replay,Gate,Recover,Steady,Report added
+    class Poll,Analyze,Replay,Gate,Recover,Steady,Report added
 ```
 
 ## Data model

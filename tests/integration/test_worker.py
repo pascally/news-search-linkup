@@ -13,10 +13,43 @@ from psycopg.rows import dict_row
 from news_search.config import load_config
 from news_search.storage.migrate import migrate
 from news_search.wiring.worker import open_worker
+from scripts.bench_discovery import discover
 from tests.extraction_support import NASA_TEXT, NASA_URL, PAGES
 from tests.storage_support import storing
 
 FEEDS = Path(__file__).parents[1] / "fixtures/feeds"
+
+
+def test_bulk_discovery_queues_fetch_jobs_for_later(
+    database: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    migrate(database)
+    original_client = httpx.AsyncClient
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/robots.txt":
+            return httpx.Response(200, text="User-agent: *\nAllow: /\n")
+        assert request.url.path == "/feed"
+        return httpx.Response(
+            200,
+            headers={"Content-Type": "application/rss+xml"},
+            content=(FEEDS / "two-entries.xml").read_bytes(),
+        )
+
+    monkeypatch.setattr(
+        httpx,
+        "AsyncClient",
+        lambda **_: original_client(transport=httpx.MockTransport(respond)),
+    )
+    config = replace(
+        load_config({}), database_url=database, feed_urls=("https://example.test/feed",)
+    )
+    asyncio.run(discover(config))
+    with psycopg.connect(database) as connection:
+        assert connection.execute(
+            "SELECT status, count(*) FROM procrastinate_jobs WHERE queue_name = 'fetch' GROUP BY status"
+        ).fetchall() == [("todo", 2)]
+        assert connection.execute("SELECT count(*) FROM articles").fetchone() == (0,)
 
 
 def test_worker_replays_saved_inputs_and_keeps_conditional_state(
