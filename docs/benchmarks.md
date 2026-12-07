@@ -2,6 +2,14 @@
 
 One section per measurement, written when a question needs a number. Each records the question, the command and committed script that ran it, the machine and versions, the number of runs and their spread, the limiting resource, and what the result does not cover.
 
+## Step 5: search smoke and known articles
+
+The Compose smoke check ran one search for `Europa Clipper` against the 16 indexed saved-response variants. The API returned ten distinct articles. Grafana received all seven search spans and the API instance's 200 ms histogram bucket. The script sampled peak anonymous API memory at 246,689,792 bytes, about 235 MiB, under the 512 MiB cap. Reproduce with `make check-stack` on the fixture stack. The local Docker host exposed 12 cores.
+
+The offline evaluation used 36 saved news excerpts and 20 paraphrases. `news eval` found 20 of 20 expected URLs in its top ten. The integration test seeds and removes a disposable database. See [the corpus notes](../eval/README.md).
+
+These are one smoke search and one deterministic relevance check. Step 6 measures latency and throughput under load.
+
 ## Step 4: embedding capacity gate
 
 The 30 articles/second gate passes with the user-approved replay profile: 3 CPUs and 3 concurrent single-article embeddings. Three trials reached 43.00 to 43.40 articles/second, median 43.16, with about 217 MiB anonymous memory and zero errors. The former 0.5 CPU, single-inference defaults miss the gate. The final driver verification reached 6.90 to 7.35 articles/second, with a median of 7.32. The initial three single-article trials reached 6.29 to 6.49, median 6.38. The simplest library batch call, eight articles at once, also missed it: 4.48 to 5.48 articles/second, median 5.45. No production batching was added.

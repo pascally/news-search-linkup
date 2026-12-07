@@ -4,7 +4,7 @@ import asyncio
 import json
 import os
 import sys
-from time import time
+from time import time_ns
 
 import httpx
 
@@ -33,7 +33,7 @@ async def main() -> None:
     if not 0 < cap <= 512 * 1024**2:
         raise RuntimeError("API memory cap must be at most 512 MiB")
 
-    started = int(time())
+    started = time_ns()
     async with httpx.AsyncClient(timeout=3, trust_env=False) as client:
         response = await client.get(
             f"http://127.0.0.1:{api_port}/search", params={"q": "Europa Clipper"}
@@ -64,12 +64,12 @@ async def main() -> None:
                     grafana + "traces/api/search",
                     params={
                         "q": '{ resource.service.name = "news-api" && name = "search" }',
-                        "start": started,
-                        "end": int(time()) + 1,
                     },
                 )
                 traces.raise_for_status()
                 for trace in traces.json()["traces"]:
+                    if int(trace["startTimeUnixNano"]) < started:
+                        continue
                     payload = await client.get(
                         grafana + "traces/api/traces/" + trace["traceID"]
                     )
