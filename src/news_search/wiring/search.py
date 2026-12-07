@@ -43,6 +43,7 @@ async def search_index(config: Config) -> AsyncIterator[PostgresIndex]:
         max_size=config.search_concurrency,
         timeout=config.db_timeout_seconds,
         configure=configure_connection,
+        check=AsyncConnectionPool.check_connection,
         kwargs=dict(connection_options),
         open=False,
     )

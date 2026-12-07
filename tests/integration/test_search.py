@@ -120,6 +120,36 @@ def test_api_and_cli_return_same_results_from_search_database(database: str) -> 
     assert "rebuild" in doctor.stdout
 
 
+def test_open_api_replaces_connections_terminated_by_postgres(database: str) -> None:
+    migrate(database)
+    config = replace(load_config({}), search_database_url=database)
+    app = create_app(
+        partial(open_search, config), concurrency=config.search_concurrency
+    )
+
+    async def scenario() -> None:
+        async with (
+            app.router.lifespan_context(app),
+            httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=app), base_url="http://test"
+            ) as client,
+        ):
+            assert (
+                await client.get("/search", params={"q": "space"})
+            ).status_code == 200
+            with psycopg.connect(database) as connection:
+                killed = connection.execute(
+                    "SELECT pg_terminate_backend(pid, 1000) FROM pg_stat_activity "
+                    "WHERE datname = current_database() AND pid <> pg_backend_pid()"
+                ).fetchall()
+                assert killed == [(True,)]
+            response = await client.get("/search", params={"q": "space"})
+            assert response.status_code == 200
+            assert response.json() == []
+
+    asyncio.run(scenario())
+
+
 def test_known_item_evaluation_uses_committed_baseline(database: str) -> None:
     migrate(database)
     articles = json.loads(Path("eval/articles.json").read_text(encoding="utf-8"))
