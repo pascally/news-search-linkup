@@ -28,3 +28,4 @@ check-integration:
 
 check-stack:
 	$(RUN) python scripts/check_stack.py
+	$(RUN) python -m scripts.check_search_stack

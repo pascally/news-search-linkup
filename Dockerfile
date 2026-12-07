@@ -7,6 +7,7 @@ RUN python -m pip install --no-cache-dir uv==0.13.5 \
     && uv sync --frozen --no-dev --no-editable \
     && useradd --uid 10001 --create-home newsapp
 COPY scripts ./scripts
+COPY eval ./eval
 COPY tests/fixtures ./tests/fixtures
 RUN python scripts/prepare_model.py
 USER newsapp

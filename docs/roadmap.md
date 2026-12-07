@@ -35,8 +35,8 @@ One section per step. My prompt names the step; this file holds the detail, and 
 ## 5. Search API
 
 - **Goal:** `GET /search?q=` and `news search` return ranked articles.
-- **Done when:** a search runs word and vector retrieval, fuses the two lists by rank, and records one span per stage. Under overload, the API answers 503 quickly instead of queueing.
-- **Notes:** FastAPI, stateless, no reranker.
+- **Done when:** API and CLI return the same ranked articles, with a span per stage, and the API returns 503 immediately when its search counter is full.
+- **Notes:** [Accepted spec 005](specs/005-search-api.md) proposes one PR. Reuse step 4's embedder and index reads, then merge by reciprocal rank fusion. FastAPI serves one process with one counter. Add the API to Compose under 512 MiB; load testing stays in step 6.
 
 ## 6. Final measurement of the targets
 
@@ -63,4 +63,5 @@ One section per step. My prompt names the step; this file holds the detail, and 
   - Review the duplicate URL validation in `process/canonical_url.py` and `collect/rss.py`. Share one helper in this pass, as requested in PR #3.
   - Revisit 100% tracing using step 6's measurements of telemetry overhead and retained data. The POC keeps every trace; sampling is deferred until measurements justify it.
   - Document the 256-token embedding limit and the risk of missing later details. Possible improvements are a model with a longer input window or one vector per passage.
+  - Revisit search overload handling after step 6. Queueing, adaptive concurrency limits and per-client rate limits are possible improvements; the POC rejects excess searches immediately with one counter.
   - `docs/retrospective.md` says what I would simplify, and which rule would have prevented it.

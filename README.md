@@ -9,10 +9,10 @@ Needs Docker Compose, GNU Make 3.81 or later and [uv 0.13.5 or later](https://do
 ```sh
 make setup
 docker compose up -d --wait --build
-docker compose exec worker news doctor
+docker compose run --rm --no-deps api search "Europa Clipper"
 ```
 
-`make setup` installs Python 3.14.9 and the locked dependencies. `news doctor` checks configuration, database connectivity and schema readiness. Grafana is at [localhost:3000](http://localhost:3000/d/news-ingestion). Settings, offline replay and runbooks are in [docs/operations.md](docs/operations.md#compose-and-telemetry).
+`make setup` installs Python 3.14.9 and the locked dependencies. `news doctor` checks configuration, database connectivity and schema readiness. Grafana is at [localhost:3000](http://localhost:3000/d/news-ingestion). See [operations](docs/operations.md) for settings, [search](docs/operations.md#search-api) and offline replay.
 
 ## Test
 
@@ -32,8 +32,8 @@ Detail per step: [docs/roadmap.md](docs/roadmap.md).
 | 1 | RSS discovery | Built; saved feeds parse offline |
 | 2 | Fetch and extract | Polite fetching and article extraction built |
 | 3 | Storage, queue and worker; Compose, telemetry, local Grafana | Built; Compose, linked traces, JSON logs and local Grafana |
-| 4 | Embeddings and index | |
-| 5 | Search API | |
+| 4 | Embeddings and index | Built |
+| 5 | Search API | Built |
 | 6 | Final measurement of the targets, including a crash during a full replay | |
 | 7 | What was left out, scaling path, simplification pass | |
 

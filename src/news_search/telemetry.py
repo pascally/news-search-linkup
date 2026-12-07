@@ -67,6 +67,24 @@ class Telemetry:
         self.articles = meter.create_counter("news_articles")
         self.retries = meter.create_counter("news_retries")
         self.dead_letters = meter.create_counter("news_dead_letters")
+        self.search_duration = meter.create_histogram(
+            "news_search_duration_seconds",
+            unit="s",
+            explicit_bucket_boundaries_advisory=(
+                0.01,
+                0.025,
+                0.05,
+                0.075,
+                0.1,
+                0.15,
+                0.2,
+                0.3,
+                0.5,
+                1,
+                2,
+                5,
+            ),
+        )
         self.freshness = meter.create_histogram(
             "news_feed_to_searchable_seconds", unit="s"
         )
@@ -156,14 +174,14 @@ class Telemetry:
 
 @contextmanager
 def open_telemetry(
-    endpoint: str | None, *, export_seconds: float
+    endpoint: str | None, *, export_seconds: float, service_name: str = "news-worker"
 ) -> Iterator[Telemetry]:
     from opentelemetry.sdk.logs import LoggerProvider
     from opentelemetry.sdk.metrics import MeterProvider
     from opentelemetry.sdk.resources import Resource
     from opentelemetry.sdk.trace import TracerProvider
 
-    resource = Resource.create({"service.name": "news-worker"})
+    resource = Resource.create({"service.name": service_name})
     traces = TracerProvider(resource=resource)
     logs = LoggerProvider(resource=resource)
     readers = []

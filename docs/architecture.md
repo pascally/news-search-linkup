@@ -99,23 +99,37 @@ sequenceDiagram
     I->>IQ: acknowledge after commit
 ```
 
-## One search request (planned)
+## One search request
+
+The API admits up to four concurrent searches by default. The command line calls the same pipeline directly. Search opens its own database pool and loads one local model per process.
 
 ```mermaid
 sequenceDiagram
-    participant C as API client
-    participant API as Search API
-    participant DB as Postgres index
-
-    C->>API: GET /search?q=...
-    API->>API: parse query, embed it locally
-    API->>DB: lexical top N and vector top N
-    DB-->>API: two ranked lists
-    API->>API: fuse by rank
-    API->>DB: load fields for the final results
-    API-->>C: ranked articles
-    Note over API: records search duration, one span per stage
+    participant C as Client
+    box rgb(225,245,238) New in step 5
+        participant A as API
+        participant S as Search pipeline
+    end
+    participant E as Local embedder
+    participant P as Postgres
+    C->>A: GET /search?q=...
+    alt counter full
+        A-->>C: 503 immediately
+    else slot available
+        A->>S: Check and trim query
+        S->>E: Embed query in a thread
+        E-->>S: Query vector
+        S->>P: Read up to 50 word matches
+        S->>P: Read up to 50 nearest vectors
+        S->>S: Merge by rank and keep ten IDs
+        S->>P: Load title, URL and first-seen time in one read
+        S-->>A: Ordered hits
+        A-->>C: JSON results
+        Note over A: Every exit returns the slot
+    end
 ```
+
+Search uses frozen `Query` and `Hit` values and reuses the step 4 contracts. One trace covers parsing, embedding, both reads, fusion and loading fields. The duration histogram reports the outcome of pipeline calls.
 
 ## Data model
 

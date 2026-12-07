@@ -11,7 +11,7 @@ Each stage sits behind a module or a contract, so a component can be replaced wi
 | Index | Postgres full-text + pgvector | OpenSearch | No extra service; hybrid search in one database | Several million articles, or a need for BM25, analyzers or sharding |
 | Embeddings | Approved: `all-MiniLM-L6-v2` through FastEmbed and local ONNX Runtime | `sentence-transformers` with PyTorch; hand-written ONNX loading | Avoids PyTorch's larger runtime under the 512 MiB cap and code for tokenization and pooling. Measured about 6.4 articles/s at the former 0.5 CPU setting, 43/s on the replay profile, and 390 MiB peak for the worker. [Measurements](benchmarks.md#step-4-embedding-capacity-gate). | The known-item check fails, or multilingual search requires re-embedding |
 | Ranking | Rank fusion only | A small cross-encoder reranking the top results | No second model run on each search, no training data; relevance is not a target | Relevance becomes a goal: add a reranker in `rank/`, then learning to rank once click data exists |
-| API | FastAPI | — | Stateless: scales by adding instances | Search load passes what one machine holds: a few hundred searches a second |
+| API | FastAPI 0.165.2 with Uvicorn 0.55.0 | A standard-library HTTP server with routing and validation written here | Reuses HTTP serving and validation; one process keeps one model and one admission counter | Step 6 shows the single process cannot meet the search targets |
 | Observability | OpenTelemetry + local Grafana (all-in-one image) | Grafana Cloud | Runs locally, no account | The project is deployed |
 
 Postgres plays three roles here: article store, queue and index. Each role is behind its own module or contract, so each can move to a dedicated service on its own.
@@ -27,6 +27,12 @@ Postgres full-text ranking is not BM25. If ranking quality becomes a goal, the i
 | Search reads through its own database URL | Point search at a read replica | One setting |
 
 Everything else in the "Switch when" column is written down, not built.
+
+## Components for step 5
+
+Use the approved FastAPI and Uvicorn base packages. Both versions are pinned. About 80 to 140 lines for routes, request validation and server wiring replace an estimated 180 to 280 lines around a standard-library HTTP server. These are estimates, not measurements. Reconsider if measured API memory cannot fit 512 MiB.
+
+Reuse the existing embedder, index, database pool, thread helper and telemetry. The CLI calls the same search pipeline directly. Reciprocal rank fusion and the admission counter need only a few lines each; they need no new dependency. Smarter overload handling stays in step 7.
 
 ## Discovery options compared
 

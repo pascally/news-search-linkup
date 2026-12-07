@@ -19,6 +19,7 @@ class Config:
     extract_concurrency: int
     database_url: str
     search_database_url: str
+    search_concurrency: int
     feed_urls: tuple[str, ...]
     poll_seconds: float
     worker_concurrency: int
@@ -44,6 +45,7 @@ def describe_config(config: Config) -> dict[str, str | int | float]:
         "NEWS_EMBED_THREADS": config.embed_threads,
         "NEWS_DATABASE_URL": _public_url(config.database_url),
         "NEWS_SEARCH_DATABASE_URL": _public_url(config.search_database_url),
+        "NEWS_SEARCH_CONCURRENCY": config.search_concurrency,
         "NEWS_FEED_URLS": ",".join(config.feed_urls),
         "NEWS_POLL_SECONDS": config.poll_seconds,
         "NEWS_WORKER_CONCURRENCY": config.worker_concurrency,
@@ -193,6 +195,7 @@ def load_config(env: Mapping[str, str]) -> Config:
             "NEWS_SEARCH_DATABASE_URL",
             {"postgresql", "postgres"},
         ),
+        search_concurrency=_integer(env, "NEWS_SEARCH_CONCURRENCY", 4),
         feed_urls=tuple(
             dict.fromkeys(
                 _url(value.strip(), "NEWS_FEED_URLS", {"https", "http"})

@@ -47,6 +47,7 @@ def run_doctor(
     env.pop("NEWS_TELEMETRY_EXPORT_SECONDS", None)
     env["NEWS_DATABASE_URL"] = "postgresql://news:news@127.0.0.1:1/news"
     env.pop("NEWS_SEARCH_DATABASE_URL", None)
+    env.pop("NEWS_SEARCH_CONCURRENCY", None)
     if level is not None:
         env["NEWS_LOG_LEVEL"] = level
     if user_agent is not None:
@@ -84,6 +85,7 @@ def test_doctor_reports_loaded_configuration(level: str | None, expected: str) -
             "NEWS_MODEL_DIR": "models/minilm",
             "NEWS_EMBED_CONCURRENCY": 1,
             "NEWS_EMBED_THREADS": 1,
+            "NEWS_SEARCH_CONCURRENCY": 4,
             "NEWS_DATABASE_URL": "postgresql://127.0.0.1:1/news",
             "NEWS_SEARCH_DATABASE_URL": "postgresql://127.0.0.1:1/news",
             "NEWS_FEED_URLS": "",

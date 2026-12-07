@@ -129,6 +129,7 @@ async def main() -> None:
         raise RuntimeError("Worker doctor failed")
     replay_name = "news-replay-" + uuid4().hex[:8]
     peaks = dict.fromkeys(containers, 0)
+    grafana = f"http://localhost:{int(os.environ.get('NEWS_GRAFANA_PORT', '3000'))}"
     created = False
     try:
         await docker("compose", "stop", "worker")
@@ -199,7 +200,7 @@ async def main() -> None:
             async with asyncio.timeout(30):
                 while True:
                     trace = await client.get(
-                        f"http://localhost:3000/api/datasources/proxy/uid/news-traces/api/traces/{stored_trace}"
+                        f"{grafana}/api/datasources/proxy/uid/news-traces/api/traces/{stored_trace}"
                     )
                     if trace.status_code == 200:
                         break
@@ -217,14 +218,12 @@ async def main() -> None:
         if await asyncio.to_thread(index_snapshot) != pending:
             raise RuntimeError("Restart changed completed indexing jobs")
         async with httpx.AsyncClient(timeout=3) as client:
-            response = await client.get(
-                "http://localhost:3000/api/dashboards/uid/news-ingestion"
-            )
+            response = await client.get(f"{grafana}/api/dashboards/uid/news-ingestion")
             response.raise_for_status()
             if response.json()["dashboard"]["title"] != "News ingestion":
                 raise RuntimeError("Missing provisioned dashboard")
             trace = await client.get(
-                f"http://localhost:3000/api/datasources/proxy/uid/news-traces/api/traces/{stored_trace}"
+                f"{grafana}/api/datasources/proxy/uid/news-traces/api/traces/{stored_trace}"
             )
             trace.raise_for_status()
         args.output.write_text(

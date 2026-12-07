@@ -13,7 +13,22 @@ def setup_logging(level: str) -> None:
     configure_logging(level)
 
 
-async def services(config: Config) -> dict[str, dict[str, bool | str]]:
+async def services(
+    config: Config, *, search: bool = False
+) -> dict[str, dict[str, bool | str]]:
+    if search:
+        from news_search.wiring.search import check_search
+
+        try:
+            await check_search(config)
+        except Exception as exc:
+            return {
+                "search": {
+                    "ok": False,
+                    "remedy": f"Check NEWS_SEARCH_DATABASE_URL and model files. {exc}",
+                }
+            }
+        return {"search": {"ok": True}}
     try:
         await require_schema(config.database_url, config.db_timeout_seconds)
     except RuntimeError as exc:

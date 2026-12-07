@@ -1,0 +1,3 @@
+The step 5 corpus contains 36 saved headlines and article excerpts from the [BBC and Register feed fixtures](../tests/fixtures/feeds/README.md). These are short snapshots, so this check covers known-item retrieval and does not establish relevance on full articles. The 20 queries each paraphrase a different item. The committed baseline is the number found in the top ten.
+
+Run `uv run --offline --no-sync pytest -q tests/integration/test_search.py -k evaluation` to seed a temporary database through the worker and run `news eval`. See [operations](../docs/operations.md#search-api) for running the command on an already seeded database.
