@@ -35,6 +35,7 @@ CI runs the same two commands on every PR and on `main`.
 
 - [Architecture](docs/architecture.md) and [operations](docs/operations.md).
 - [How this was built](docs/process.md), [roadmap](docs/roadmap.md) and [decisions](docs/decisions.tsv).
+- [Transcript of the build with the coding agent](docs/transcript.md)
 
 ## What was left out
 
