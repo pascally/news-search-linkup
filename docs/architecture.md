@@ -119,7 +119,7 @@ sequenceDiagram
         A->>S: Check and trim query
         S->>E: Embed query in a thread
         E-->>S: Query vector
-        S->>P: Read up to 50 any-word matches ranked by Postgres
+        S->>P: Read up to 50 word matches ranked by Postgres
         S->>P: Read up to 50 nearest vectors
         S->>S: Merge by rank and keep ten IDs
         S->>P: Load title, URL and first-seen time in one read

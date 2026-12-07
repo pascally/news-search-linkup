@@ -288,6 +288,8 @@ docker compose run --rm --no-deps api search "Europa Clipper"
 
 Both return up to ten results with `title`, `url` and `first_seen_at`. An empty result is `[]`. An invalid query returns HTTP 422 or command exit code 2. A failed stage returns HTTP 500 or exit code 1. The API returns 503 as soon as its counter is full. The command line checks input before opening the database or loading the model. A valid query runs through the shared search pipeline.
 
+Word search requires every normalized word in a plain query. Vector search supplies matches for paraphrases.
+
 | Setting | Default | What it controls |
 |---|---|---|
 | `NEWS_API_PORT` | `8000` | Host port on the loopback interface |

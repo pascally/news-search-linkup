@@ -60,7 +60,7 @@ class PostgresIndex:
                     """
                     SELECT id
                     FROM articles CROSS JOIN (
-                        SELECT replace(plainto_tsquery('english', %s)::text, ' & ', ' | ')::tsquery AS q
+                        SELECT websearch_to_tsquery('english', %s) AS q
                     ) AS query
                     WHERE word_index @@ q
                     ORDER BY ts_rank_cd(word_index, q) DESC, id
