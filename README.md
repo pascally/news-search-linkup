@@ -25,9 +25,9 @@ CI runs the same two commands on every PR and on `main`.
 
 ## Measured on 100,000 articles
 
-- Search p95 was 35.5 and 42.8 ms at 20 searches a second while indexing. The two cold ramps first returned 503s at 80 and 40 searches a second.
-- The completed replay took 29 min 34 s and recovered all 100,000 articles without duplicates. The latest retry stopped on a job claim timeout after restarting the worker.
-- All 70 timed arrivals were searchable within ten minutes. Search found 17 of 20 known articles in the top ten.
+- Search p95 was 35.5 and 42.8 ms at 20 searches a second while indexing (target: under 200 ms at 20 searches a second while ingesting). The two cold ramps first returned 503s at 80 and 40 searches a second.
+- The completed replay took 29 min 34 s (target: 100,000 articles a day) and recovered all 100,000 articles without duplicates (target: nothing lost or duplicated). The latest retry stopped on a job claim timeout after restarting the worker.
+- All 70 timed arrivals were searchable within ten minutes (target: 95% searchable within 10 minutes). Search found 17 of 20 known articles in the top ten.
 
 [Benchmark method and limits](docs/benchmarks.md) · [Scaling path](docs/components.md)
 
@@ -35,6 +35,7 @@ CI runs the same two commands on every PR and on `main`.
 
 - [Architecture](docs/architecture.md) and [operations](docs/operations.md).
 - [How this was built](docs/process.md), [roadmap](docs/roadmap.md) and [decisions](docs/decisions.tsv).
+- [Transcript of the build with the coding agent](docs/transcript.md)
 
 ## What was left out
 
