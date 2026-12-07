@@ -37,6 +37,26 @@ Crash recovery, freshness, full-index eval, search latency and the cap compariso
 
 The 96-article Compose check also passed with the new order. The first worker left exactly 96 fetch jobs ready, Postgres refreshed the queue statistics, and the regular worker saved all 96 vectors.
 
+### Full replay with index jobs ahead of fetch jobs
+
+The [rerun](benchmarks/006-index-priority.json) finished in **35 min 33 s** against a 58-minute estimate. It used the same frozen corpus, 12 Docker cores, six replay worker CPUs, six concurrent embeddings, and k6 v1.3.0. The RSS polls queued all 100,000 fetch jobs in 29.3 s. Queue analysis took 0.19 s. The two-minute check found 5,155 searchable articles and projected 46 min 18 s for the full run.
+
+- **Ingestion and recovery.** The worker made all 100,000 articles searchable in 29 min 34 s, or 56.4 articles per second. That includes the initial polls, queue analysis and recovery. The runner killed the worker with 50,172 articles searchable and one job running. After the kill it took 12 min 43 s to drain the queue. The final check matched every expected URL and found 100,000 current vectors, 100,000 succeeded fetch jobs and 100,000 succeeded index jobs. It found zero duplicates or failed jobs.
+- **Freshness.** The normal one-CPU worker polled every five minutes and the feed released articles at the 100,000-a-day rate. All 70 articles in the first-minute cohort became searchable within ten minutes. The median was 4 min 37 s and the slowest was 5 min 3 s.
+- **Known articles.** The index held all 20 expected URLs. `news eval` returned 6 of them in the top ten for their queries. The recorded baseline is 20 of 20.
+
+At 20 searches per second, each cap ran three 20-second holds. The table shows the median of each hold's server percentiles for successful searches. The 503 rate is the share of all requests sent. k6 dropped zero sends and recorded zero other errors.
+
+| Concurrent searches | Server p50 | Server p95 (range across holds) | 503 rate |
+|---:|---:|---:|---:|
+| 1 | 382 ms | 750 ms (558–867 ms) | 87.4% |
+| 2 | 365 ms | 802 ms (764–816 ms) | 74.2% |
+| 4 | 380 ms | 840 ms (802–871 ms) | 51.2% |
+
+Cap four missed the 200 ms p95 target at the first ramp step, 10 requests per second. It had an 838 ms p95 and returned 503 for 26 of 201 requests. The worker and paced feed ran throughout. Every timed search window counted zero new vectors. Latency already exceeded the target in those windows between index writes. The cap comparison during concurrent index writes remains open.
+
+Peak sampled anonymous memory was 397 MiB for the worker, 239 MiB for the API, 139 MiB for Postgres and 670 MiB for Grafana. The collector accepted 709,047 spans with zero refused spans or failed exports. Tempo grew by about 331 MiB. The Grafana container used 3,158 CPU-seconds between the before and after samples.
+
 ## Step 5: search smoke and known articles
 
 The Compose smoke check ran one search for `Europa Clipper` against the 16 indexed saved-response variants. The API returned ten distinct articles. Grafana received all seven search spans and the API instance's 200 ms histogram bucket. The script sampled peak anonymous API memory at 246,689,792 bytes, about 235 MiB, under the 512 MiB cap. Reproduce with `make check-stack` on the fixture stack. The local Docker host exposed 12 cores.
