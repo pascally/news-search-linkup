@@ -57,7 +57,9 @@ class Store:
                 last = rows[-1][0]
                 total += len(rows)
 
-    async def validators(self, feed_url: str) -> tuple[str | None, str | None]:
+    async def load_feed_validators(
+        self, feed_url: str
+    ) -> tuple[str | None, str | None]:
         async with self.pool.connection() as connection:
             validators = cast(
                 tuple[str | None, str | None] | None,
@@ -113,7 +115,7 @@ class Store:
                         corrections[existing[0]] = min(
                             corrections.get(existing[0], existing[1]), existing[1]
                         )
-            # Take every discovery lock before any article lock, as save does.
+            # Take every discovery lock before any article lock, as save_article does.
             for article_id, first_seen_at in sorted(corrections.items()):
                 await connection.execute(
                     "UPDATE articles SET first_seen_at = LEAST(first_seen_at, %s) WHERE id = %s",
@@ -136,7 +138,7 @@ class Store:
             raise ValueError("Article has no saved discovery")
         return row[0] is not None
 
-    async def save(
+    async def save_article(
         self,
         article: Article,
         traceparent: str | None,

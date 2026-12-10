@@ -36,7 +36,7 @@ def test_recovery_and_index_jobs_are_claimed_ahead_of_fetches(database: str) -> 
                 (FeedItem("https://example.test/pending", feed, first_seen),),
                 None,
             )
-            await store.save(
+            await store.save_article(
                 Article("Title", "Text", NASA_URL, "a" * 64, feed, first_seen), None
             )
             assert await store.prepare_embedding_rebuild(None) == 1

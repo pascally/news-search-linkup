@@ -31,7 +31,7 @@ class Ingest:
 
     async def poll_feed(self, feed_url: str) -> None:
         with self.telemetry.stage("fetch_feed", feed_url):
-            etag, modified = await self.store.validators(feed_url)
+            etag, modified = await self.store.load_feed_validators(feed_url)
             response = await self.fetcher.fetch_feed(feed_url, etag, modified)
         if response.status == 304:
             await self.store.update_feed_validators(feed_url, response)
@@ -70,14 +70,14 @@ class Ingest:
         with self.telemetry.stage("extract", item.discovered_url):
             article = await self.extract(page, item)
         with self.telemetry.stage("store", item.discovered_url):
-            changed = await self.store.save(
+            text_changed = await self.store.save_article(
                 article,
                 self.telemetry.traceparent(),
                 discovered_url=item.discovered_url,
             )
-        self.telemetry.record_article_outcome("stored" if changed else "duplicate")
+        self.telemetry.record_article_outcome("stored" if text_changed else "duplicate")
         self.logger.info(
             "Article %s: %s",
-            "stored" if changed else "duplicate",
+            "stored" if text_changed else "duplicate",
             article.canonical_url,
         )

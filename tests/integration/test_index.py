@@ -74,7 +74,7 @@ def test_word_search_is_generated_and_vector_writes_are_conditional(
                 "https://example.test/feed",
                 datetime.now(UTC),
             )
-            assert await store.save(article, None)
+            assert await store.save_article(article, None)
             index = build_index(store.pool)
             ids = await index.search_words("RUNNING satellite", limit=10)
             assert len(ids) == 1
@@ -82,7 +82,7 @@ def test_word_search_is_generated_and_vector_writes_are_conditional(
             vector = (1.0,) + (0.0,) * 383
             assert not await index.write_embedding(ids[0], article.content_hash, vector)
             assert await index.search_vectors(vector, limit=10) == ids
-            assert await store.save(
+            assert await store.save_article(
                 replace(
                     article,
                     title="Ocean tides",
@@ -233,7 +233,7 @@ def test_title_or_body_change_reembeds_once(
                 "https://example.test/feed",
                 datetime.now(UTC),
             )
-            assert await store.save(article, None)
+            assert await store.save_article(article, None)
             await app.run_worker_async(
                 queues=["article_indexing"], wait=False, install_signal_handlers=False
             )
@@ -246,8 +246,8 @@ def test_title_or_body_change_reembeds_once(
             changed = replace(
                 changed, content_hash=content_hash(changed.title, changed.text)
             )
-            assert await store.save(changed, None)
-            assert not await store.save(changed, None)
+            assert await store.save_article(changed, None)
+            assert not await store.save_article(changed, None)
             with psycopg.connect(database) as connection:
                 assert connection.execute(
                     "SELECT embedding FROM articles"
@@ -280,7 +280,7 @@ def test_model_mismatch_has_a_remedy_and_rebuild_can_clear_it(database: str) -> 
                 "https://example.test/feed",
                 datetime.now(UTC),
             )
-            await store.save(article, None)
+            await store.save_article(article, None)
             index = build_index(store.pool)
             await index.require_model()
             ids = await index.search_words("body", limit=10)
@@ -315,7 +315,7 @@ def test_native_index_task_retries_and_rebuilds_without_fetching(database: str) 
                 "https://example.test/feed",
                 datetime.now(UTC),
             )
-            await store.save(article, None)
+            await store.save_article(article, None)
             with psycopg.connect(database) as connection:
                 connection.execute(
                     "CREATE FUNCTION reject_vector() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'injected vector failure'; END $$"
@@ -388,7 +388,7 @@ def test_ranked_candidates_respect_order_and_limit(database: str) -> None:
                     ("Ocean", "weather clouds"),
                 )
             ):
-                await store.save(
+                await store.save_article(
                     Article(
                         title,
                         body,

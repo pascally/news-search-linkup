@@ -61,7 +61,7 @@ async def ingest(database: str, articles: list[dict[str, str]]) -> None:
     async with storing(database) as store:
         for article in articles:
             title, text, url = article["title"], article["text"], article["url"]
-            await store.save(
+            await store.save_article(
                 Article(title, text, url, content_hash(title, text), url, SEEN), None
             )
     async with open_worker(config) as worker:

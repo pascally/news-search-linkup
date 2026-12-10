@@ -214,7 +214,7 @@ def test_recovered_completed_discovery_succeeds_without_fetch_or_extraction(
             assert job is not None and job.id is not None
             job_id = job.id
             async with storing(database) as store:
-                await store.save(
+                await store.save_article(
                     Article(
                         "Saved",
                         "Saved text",

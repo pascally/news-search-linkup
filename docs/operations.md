@@ -152,7 +152,7 @@ HTTP 408, 429 and 5xx responses, timeouts and connection failures can retry. Rob
 
 The retry delay is randomly chosen between half and all of the current backoff window. A 429 or 503 retry uses the longer of that delay and the remaining site pause. The pause has its own cap, `NEWS_FETCH_MAX_RETRY_AFTER_SECONDS`, and can exceed the backoff window. Queued retries persist across restarts and consume no active job slot. Counts must be positive integers and durations positive finite seconds. Unrepresentable durations and a stale threshold that rounds its heartbeat interval to zero fail with a remedy.
 
-An article ingestion job first reads its discovery completion marker. If it is already complete, the job succeeds without downloading or extracting again. The transactional check in `Store.save` remains to protect concurrent deliveries. A missing discovery is an error.
+An article ingestion job first reads its discovery completion marker. If it is already complete, the job succeeds without downloading or extracting again. The transactional check in `Store.save_article` remains to protect concurrent deliveries. A missing discovery is an error.
 
 Recovery runs at startup and once a minute. Its native priority is higher than ordinary ingestion jobs, so it is claimed at the next free slot instead of waiting behind an article backlog. A missing heartbeat or one older than the threshold makes its running jobs eligible. A live heartbeat protects long tasks. The heartbeat interval is the smaller of ten seconds and one third of the threshold. Normal termination drains active work. If the library's shutdown grace period expires, cancellation is retryable within the same attempt limit. Failed jobs are retained when that limit is exhausted.
 
