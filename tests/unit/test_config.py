@@ -67,7 +67,7 @@ def test_invalid_user_agent_explains_the_setting(value: str) -> None:
 
 
 def test_fetch_defaults_match_the_accepted_provisional_limits() -> None:
-    assert load_config({}).fetch == FetchLimits(
+    assert load_config({}).fetch_limits == FetchLimits(
         per_site=2,
         total=8,
         timeout_seconds=10,
@@ -97,7 +97,7 @@ def test_each_fetch_limit_is_configurable(name: str, field: str, value: float) -
     expected = describe_config(load_config({}))
     expected[name] = value
     assert describe_config(config) == expected
-    assert getattr(config.fetch, field) == value
+    assert getattr(config.fetch_limits, field) == value
 
 
 @pytest.mark.parametrize(

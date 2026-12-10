@@ -1,10 +1,10 @@
 from datetime import datetime
 from typing import Protocol
 
-from news_search.model import FeedItem, FetchedPage
+from news_search.model import FeedItem, FetchedPage, FetchResponse
 
 
-class Source(Protocol):
+class FeedParser(Protocol):
     def parse(
         self, content: bytes, *, feed_url: str, first_seen_at: datetime
     ) -> tuple[FeedItem, ...]:
@@ -28,10 +28,20 @@ class FetchError(Exception):
 
 
 class Fetcher(Protocol):
-    async def fetch(self, url: str) -> FetchedPage:
+    async def fetch_page(self, url: str) -> FetchedPage:
         """Return HTML bytes and the final URL, or raise FetchError without retrying.
 
         Robots rules and site limits apply to all requests and redirect hops.
         Cancellation propagates and releases capacity.
+        """
+        ...
+
+    async def fetch_feed(
+        self, url: str, etag: str | None, last_modified: str | None
+    ) -> FetchResponse:
+        """Fetch a feed conditionally under the same robots rules and site limits.
+
+        Return response bytes, final URL, status and validators, including 304.
+        Raise FetchError without retrying when the request fails.
         """
         ...

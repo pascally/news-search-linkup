@@ -100,7 +100,7 @@ async def worker(
             mode != "normal"
             and not paused
             and stage == "index-before"
-            and context.job.task_name == "index"
+            and context.job.task_name == "index_article"
             and cast(
                 int,
                 query(
@@ -118,12 +118,12 @@ async def worker(
             and (
                 (
                     stage == "fetch"
-                    and context.job.task_name == "fetch"
+                    and context.job.task_name == "ingest_article"
                     and query(database, "SELECT count(*) FROM articles") == [(8,)]
                 )
                 or (
                     stage == "index-after"
-                    and context.job.task_name == "index"
+                    and context.job.task_name == "index_article"
                     and query(
                         database,
                         "SELECT count(*) FROM articles WHERE embedding IS NOT NULL",
@@ -142,7 +142,7 @@ async def worker(
         stalled_seconds=0.5,
         retry_base_seconds=0.01,
         retry_max_seconds=0.02,
-        fetch=replace(load_config({}).fetch, min_delay_seconds=0.001),
+        fetch_limits=replace(load_config({}).fetch_limits, min_delay_seconds=0.001),
     )
     with patch("httpx.AsyncClient", client):
         async with open_worker(config) as app:
@@ -253,7 +253,7 @@ async def replay(
             lambda: (
                 query(
                     database,
-                    "SELECT count(*) FROM procrastinate_jobs WHERE queue_name IN ('fetch', 'index') AND status = 'succeeded'",
+                    "SELECT count(*) FROM procrastinate_jobs WHERE queue_name IN ('article_ingestion', 'article_indexing') AND status = 'succeeded'",
                 )
                 == [(2 * len(manifest["urls"]),)]
             ),
@@ -269,7 +269,7 @@ async def replay(
             raise RuntimeError("Stored articles do not match the saved corpus")
         index_jobs = query(
             database,
-            "SELECT a.canonical_url, j.args->>'content_hash' FROM procrastinate_jobs j JOIN articles a ON a.id = (j.args->>'article_id')::bigint WHERE j.queue_name = 'index' AND j.status = 'succeeded' ORDER BY a.canonical_url",
+            "SELECT a.canonical_url, j.args->>'content_hash' FROM procrastinate_jobs j JOIN articles a ON a.id = (j.args->>'article_id')::bigint WHERE j.queue_name = 'article_indexing' AND j.status = 'succeeded' ORDER BY a.canonical_url",
         )
         if index_jobs != expected:
             raise RuntimeError("Completed indexing jobs are missing or duplicated")
@@ -284,7 +284,7 @@ async def replay(
             raise RuntimeError("Current embeddings are missing or use another model")
         async with open_admin(replace(load_config({}), database_url=database)) as app:
             replay_job = await app.configure_task(
-                "poll", queue="poll", lock="replay.test", lock_mode="mutex"
+                "poll_feed", queue="feed_poll", lock="replay.test", lock_mode="mutex"
             ).defer_async(feed_url="https://replay.test/feed")
         await wait_for(
             lambda: (
@@ -302,7 +302,7 @@ async def replay(
             "SELECT canonical_url, content_hash, first_seen_at FROM articles ORDER BY canonical_url",
         ) != before or query(
             database,
-            "SELECT count(*) FROM procrastinate_jobs WHERE queue_name = 'index'",
+            "SELECT count(*) FROM procrastinate_jobs WHERE queue_name = 'article_indexing'",
         ) != [(16,)]:
             raise RuntimeError(
                 "Rerunning saved inputs changed articles or indexing jobs"
@@ -319,7 +319,7 @@ async def replay(
             int,
             query(
                 database,
-                "SELECT count(*) FROM procrastinate_jobs WHERE queue_name = 'fetch'",
+                "SELECT count(*) FROM procrastinate_jobs WHERE queue_name = 'article_ingestion'",
             )[0][0],
         )
         if fetch_count != len(expected):
@@ -332,7 +332,7 @@ async def replay(
         traceparent = str(
             query(
                 database,
-                "SELECT args->>'traceparent' FROM procrastinate_jobs WHERE queue_name = 'index' LIMIT 1",
+                "SELECT args->>'traceparent' FROM procrastinate_jobs WHERE queue_name = 'article_indexing' LIMIT 1",
             )[0][0]
         )
         return {

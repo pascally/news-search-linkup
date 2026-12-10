@@ -13,23 +13,23 @@ import httpx
 from protego import Protego
 
 from news_search.collect.contract import FetchError
-from news_search.model import FetchedFeed, FetchedPage, FetchLimits
+from news_search.model import FetchedPage, FetchLimits, FetchResponse
 from news_search.threads import run_in_thread
 
 
 @dataclass
-class _Site:
-    active: int = 0
-    last_start: float | None = None
-    next_start: float = 0
-    pause_until: float = 0
+class _SiteTraffic:
+    requests_in_flight: int = 0
+    last_request_started_at: float | None = None
+    next_request_allowed_at: float = 0
+    cooldown_until: float = 0
 
 
 @dataclass(frozen=True)
-class _Rules:
+class _CachedRobots:
     parser: Protego
-    expires: float
-    delay: float
+    expires_at: float
+    crawl_delay: float
 
 
 class HttpFetcher:
@@ -51,26 +51,27 @@ class HttpFetcher:
         self._sleep = sleep
         self._logger = logger
         self._agent = user_agent
-        self._sites: dict[str, _Site] = {}
-        self._rules: dict[tuple[str, str, int], _Rules] = {}
+        self._sites: dict[str, _SiteTraffic] = {}
+        self._rules: dict[tuple[str, str, int], _CachedRobots] = {}
         self._robots_locks: dict[tuple[str, str, int], asyncio.Lock] = {}
-        self._changed = asyncio.Condition()
-        self._active = 0
-        self._cpu_limit = asyncio.Semaphore(limits.total)
+        self._state_changed = asyncio.Condition()
+        self._requests_in_flight = 0
+        # Reuse limits.total as the slot count for robots parsing and rule checks.
+        self._robots_parse_slots = asyncio.Semaphore(limits.total)
 
-    async def fetch(self, url: str) -> FetchedPage:
+    async def fetch_page(self, url: str) -> FetchedPage:
         try:
             page = await self._download(
-                self._url(url), kind="article", conditional_headers={}
+                self._parse_http_url(url), kind="article", conditional_headers={}
             )
-            return FetchedPage(page.url, page.content)
+            return FetchedPage(page.final_url, page.content)
         except FetchError as exc:
             self._logger.warning("Fetch failed for %s: %s", exc.url, exc.reason)
             raise
 
     async def fetch_feed(
         self, url: str, etag: str | None, last_modified: str | None
-    ) -> FetchedFeed:
+    ) -> FetchResponse:
         conditional_headers = {}
         if etag is not None:
             conditional_headers["If-None-Match"] = etag
@@ -78,20 +79,22 @@ class HttpFetcher:
             conditional_headers["If-Modified-Since"] = last_modified
         try:
             return await self._download(
-                self._url(url), kind="feed", conditional_headers=conditional_headers
+                self._parse_http_url(url),
+                kind="feed",
+                conditional_headers=conditional_headers,
             )
         except FetchError as exc:
             self._logger.warning("Feed fetch failed for %s: %s", url, exc.reason)
             raise
 
-    def retry_after_seconds(self, url: str) -> float:
-        site = self._sites.get(self._url(url).host)
+    def remaining_site_pause_seconds(self, url: str) -> float:
+        site = self._sites.get(self._parse_http_url(url).host)
         if site is None:
             return 0
-        return max(0, site.pause_until - self._now())
+        return max(0, site.cooldown_until - self._now())
 
     @staticmethod
-    def _url(value: str) -> httpx.URL:
+    def _parse_http_url(value: str) -> httpx.URL:
         try:
             parts = urlsplit(value)
             _ = parts.port
@@ -110,50 +113,58 @@ class HttpFetcher:
             raise FetchError(value, f"invalid URL: {exc}") from exc
         return url.copy_with(fragment=None)
 
-    def _spacing(self, host: str) -> float:
+    def _request_interval_seconds(self, host: str) -> float:
         return max(
             [self._limits.min_delay_seconds]
             + [
-                rules.delay
+                rules.crawl_delay
                 for origin, rules in self._rules.items()
                 if origin[1] == host
             ]
         )
 
     @asynccontextmanager
-    async def _permit(self, url: httpx.URL, *, robots: bool) -> AsyncIterator[None]:
-        site = self._sites.setdefault(url.host, _Site())
+    async def _site_slot(
+        self, url: httpx.URL, *, is_robots_request: bool
+    ) -> AsyncIterator[None]:
+        site = self._sites.setdefault(url.host, _SiteTraffic())
         while True:
-            permission = None if robots else await self._robots(url)
-            async with self._changed:
+            robots_rules = (
+                None if is_robots_request else await self._current_robots(url)
+            )
+            async with self._state_changed:
                 now = self._now()
-                if permission is not None and (
-                    permission.expires <= now
-                    or self._rules.get(self._origin(url)) is not permission
+                if robots_rules is not None and (
+                    robots_rules.expires_at <= now
+                    or self._rules.get(self._origin(url)) is not robots_rules
                 ):
                     continue
-                wait = max(site.next_start, site.pause_until) - now
-                if wait <= 0:
+                seconds_until_site_ready = (
+                    max(site.next_request_allowed_at, site.cooldown_until) - now
+                )
+                if seconds_until_site_ready <= 0:
                     if (
-                        site.active < self._limits.per_site
-                        and self._active < self._limits.total
+                        site.requests_in_flight < self._limits.per_site
+                        and self._requests_in_flight < self._limits.total
                     ):
-                        site.active += 1
-                        self._active += 1
-                        site.last_start = now
-                        site.next_start = now + self._spacing(url.host)
+                        site.requests_in_flight += 1
+                        self._requests_in_flight += 1
+                        site.last_request_started_at = now
+                        site.next_request_allowed_at = (
+                            now + self._request_interval_seconds(url.host)
+                        )
                         break
-                    await self._changed.wait()
+                    await self._state_changed.wait()
                     continue
             # Time spent waiting for a site never reserves global capacity.
-            await self._sleep(wait)
+            await self._sleep(seconds_until_site_ready)
         try:
             yield
         finally:
-            async with self._changed:
-                site.active -= 1
-                self._active -= 1
-                self._changed.notify_all()
+            async with self._state_changed:
+                site.requests_in_flight -= 1
+                self._requests_in_flight -= 1
+                self._state_changed.notify_all()
 
     @staticmethod
     def _origin(url: httpx.URL) -> tuple[str, str, int]:
@@ -163,20 +174,20 @@ class HttpFetcher:
             url.port or (443 if url.scheme == "https" else 80),
         )
 
-    def _parse_rules(self, text: str) -> tuple[Protego, float]:
+    def _parse_robots_txt(self, text: str) -> tuple[Protego, float]:
         parser = Protego.parse(text)
-        delay = parser.crawl_delay(self._agent)
-        delay = 0.0 if delay is None else delay
-        if not isfinite(delay) or delay < 0:
+        crawl_delay = parser.crawl_delay(self._agent)
+        crawl_delay = 0.0 if crawl_delay is None else crawl_delay
+        if not isfinite(crawl_delay) or crawl_delay < 0:
             raise ValueError("invalid robots Crawl-delay")
-        return parser, delay
+        return parser, crawl_delay
 
-    async def _robots(self, url: httpx.URL) -> _Rules:
+    async def _current_robots(self, url: httpx.URL) -> _CachedRobots:
         origin = self._origin(url)
         lock = self._robots_locks.setdefault(origin, asyncio.Lock())
         async with lock:
             rules = self._rules.get(origin)
-            if rules is None or rules.expires <= self._now():
+            if rules is None or rules.expires_at <= self._now():
                 robots_url = url.copy_with(
                     path="/robots.txt", query=None, fragment=None
                 )
@@ -195,32 +206,35 @@ class HttpFetcher:
                     text = ""
                 except UnicodeDecodeError as exc:
                     raise FetchError(str(url), "robots response is not UTF-8") from exc
-                expires = self._now() + self._limits.robots_cache_seconds
+                expires_at = self._now() + self._limits.robots_cache_seconds
                 try:
-                    parser, delay = await run_in_thread(
-                        self._cpu_limit, lambda: self._parse_rules(text)
+                    parser, crawl_delay = await run_in_thread(
+                        self._robots_parse_slots, lambda: self._parse_robots_txt(text)
                     )
                 except ValueError as exc:
                     raise FetchError(str(url), f"invalid robots rules: {exc}") from exc
-                rules = _Rules(parser, expires, delay)
-                async with self._changed:
+                rules = _CachedRobots(parser, expires_at, crawl_delay)
+                async with self._state_changed:
                     self._rules[origin] = rules
                     site = self._sites[url.host]
-                    if site.last_start is not None:
-                        site.next_start = max(
-                            site.next_start, site.last_start + self._spacing(url.host)
+                    if site.last_request_started_at is not None:
+                        site.next_request_allowed_at = max(
+                            site.next_request_allowed_at,
+                            site.last_request_started_at
+                            + self._request_interval_seconds(url.host),
                         )
-                    self._changed.notify_all()
-                if max(site.next_start, self._now()) >= rules.expires:
+                    self._state_changed.notify_all()
+                if max(site.next_request_allowed_at, self._now()) >= rules.expires_at:
                     raise FetchError(
                         str(url),
                         "robots cache expires before request spacing allows access",
                     )
             parser = rules.parser
             allowed = await run_in_thread(
-                self._cpu_limit, lambda: parser.can_fetch(str(url), self._agent)
+                self._robots_parse_slots,
+                lambda: parser.can_fetch(str(url), self._agent),
             )
-            if self._now() >= rules.expires:
+            if self._now() >= rules.expires_at:
                 raise FetchError(
                     str(url), "robots cache expired during rule evaluation"
                 )
@@ -228,7 +242,7 @@ class HttpFetcher:
                 raise FetchError(str(url), "robots rules deny access")
             return rules
 
-    async def _pause(self, url: httpx.URL, header: str | None) -> str:
+    async def _apply_retry_after(self, url: httpx.URL, header: str | None) -> str:
         if header is None:
             return ""
         try:
@@ -243,10 +257,10 @@ class HttpFetcher:
         except ValueError, TypeError, OverflowError:
             return "; invalid Retry-After header"
         delay = min(max(delay, 0), self._limits.max_retry_after_seconds)
-        async with self._changed:
+        async with self._state_changed:
             site = self._sites[url.host]
-            site.pause_until = max(site.pause_until, self._now() + delay)
-            self._changed.notify_all()
+            site.cooldown_until = max(site.cooldown_until, self._now() + delay)
+            self._state_changed.notify_all()
         return ""
 
     async def _download(
@@ -255,11 +269,11 @@ class HttpFetcher:
         *,
         kind: Literal["article", "robots", "feed"],
         conditional_headers: dict[str, str],
-    ) -> FetchedFeed:
+    ) -> FetchResponse:
         origin = self._origin(url)
         for hop in range(self._limits.max_redirects + 1):
             try:
-                async with self._permit(url, robots=kind == "robots"):
+                async with self._site_slot(url, is_robots_request=kind == "robots"):
                     async with asyncio.timeout(self._limits.timeout_seconds):
                         request_headers = {"User-Agent": self._agent}
                         if self._origin(url) == origin:
@@ -273,7 +287,7 @@ class HttpFetcher:
                         ) as response:
                             status = response.status_code
                             if status == 304 and kind == "feed":
-                                return FetchedFeed(
+                                return FetchResponse(
                                     str(url),
                                     b"",
                                     status,
@@ -281,7 +295,7 @@ class HttpFetcher:
                                     response.headers.get("Last-Modified"),
                                 )
                             if status in {429, 503}:
-                                detail = await self._pause(
+                                detail = await self._apply_retry_after(
                                     url, response.headers.get("Retry-After")
                                 )
                                 raise FetchError(
@@ -298,7 +312,9 @@ class HttpFetcher:
                                         status_code=status,
                                     )
                                 try:
-                                    next_url = self._url(urljoin(str(url), location))
+                                    next_url = self._parse_http_url(
+                                        urljoin(str(url), location)
+                                    )
                                 except ValueError as exc:
                                     raise FetchError(
                                         str(url), f"invalid redirect URL: {exc}"
@@ -342,7 +358,7 @@ class HttpFetcher:
                                             "response exceeds decoded size limit",
                                         )
                                     body.extend(chunk)
-                                return FetchedFeed(
+                                return FetchResponse(
                                     str(url),
                                     bytes(body),
                                     status,

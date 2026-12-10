@@ -70,9 +70,9 @@ def main() -> int:
             asyncio.run(run_worker(config))
             return 0
         if args.command == "index":
-            from news_search.wiring.rebuild import rebuild
+            from news_search.wiring.rebuild import prepare_embedding_rebuild
 
-            asyncio.run(rebuild(config))
+            asyncio.run(prepare_embedding_rebuild(config))
             return 0
     except (ValueError, RuntimeError) as error:
         sys.stdout.write(json.dumps({"error": str(error)}) + "\n")

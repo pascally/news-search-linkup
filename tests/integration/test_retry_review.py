@@ -8,7 +8,7 @@ import psycopg
 import pytest
 
 from news_search.config import load_config
-from news_search.model import Article, FeedItem, FetchedFeed
+from news_search.model import Article, FeedItem, FetchResponse
 from news_search.storage.migrate import migrate
 from news_search.wiring.worker import open_worker
 from tests.extraction_support import PAGES
@@ -105,27 +105,31 @@ def test_only_transient_fetch_failures_retry_and_healthy_work_succeeds(
         retry_attempts=3,
         retry_base_seconds=0.01,
         retry_max_seconds=0.02,
-        fetch=replace(defaults.fetch, min_delay_seconds=0.001, max_bytes=len(page) + 1),
+        fetch_limits=replace(
+            defaults.fetch_limits, min_delay_seconds=0.001, max_bytes=len(page) + 1
+        ),
     )
 
     def finished() -> bool:
         with psycopg.connect(database) as connection:
             return connection.execute(
-                "SELECT (SELECT count(*) FROM procrastinate_jobs WHERE queue_name = 'fetch' AND status = 'failed') = 1 AND (SELECT count(*) FROM articles) = 1"
+                "SELECT (SELECT count(*) FROM procrastinate_jobs WHERE queue_name = 'article_ingestion' AND status = 'failed') = 1 AND (SELECT count(*) FROM articles) = 1"
             ).fetchone() == (True,)
 
     async def run() -> None:
         async with storing(database) as store:
-            await store.discover(
+            await store.record_discoveries(
                 FEED,
-                FetchedFeed(FEED, b"", 200, None, None),
+                FetchResponse(FEED, b"", 200, None, None),
                 (FeedItem(BAD, FEED, NOW), FeedItem(GOOD, FEED, NOW)),
                 None,
             )
         async with open_worker(config) as app:
             await consume_until(app, finished)
             failed = list(
-                await app.job_manager.list_jobs_async(queue="fetch", status="failed")
+                await app.job_manager.list_jobs_async(
+                    queue="article_ingestion", status="failed"
+                )
             )
             assert len(failed) == 1 and failed[0].attempts == expected_attempts
             assert failed[0].task_kwargs["url"] == BAD
@@ -136,7 +140,7 @@ def test_only_transient_fetch_failures_retry_and_healthy_work_succeeds(
         assert len([r for r in requests if r.url.host == "broken.test"]) == 3
     with psycopg.connect(database) as connection:
         failed_row = connection.execute(
-            "SELECT id FROM procrastinate_jobs WHERE queue_name = 'fetch' AND status = 'failed'"
+            "SELECT id FROM procrastinate_jobs WHERE queue_name = 'article_ingestion' AND status = 'failed'"
         ).fetchone()
         assert failed_row is not None
         outcomes = [
@@ -153,7 +157,7 @@ def test_only_transient_fetch_failures_retry_and_healthy_work_succeeds(
             for attempt in range(1, expected_attempts + 1)
         ]
         assert connection.execute(
-            "SELECT count(*) FROM procrastinate_jobs WHERE queue_name = 'index'"
+            "SELECT count(*) FROM procrastinate_jobs WHERE queue_name = 'article_indexing'"
         ).fetchone() == (1,)
 
 
@@ -196,15 +200,17 @@ def test_recovered_completed_discovery_succeeds_without_fetch_or_extraction(
 
     async def run() -> None:
         async with storing(database) as store:
-            await store.discover(
+            await store.record_discoveries(
                 FEED,
-                FetchedFeed(FEED, b"", 200, None, None),
+                FetchResponse(FEED, b"", 200, None, None),
                 (FeedItem(BAD, FEED, NOW),),
                 None,
             )
         async with open_worker(config) as app:
             dead = await app.job_manager.register_worker()
-            job = await app.job_manager.fetch_job(queues=["fetch"], worker_id=dead)
+            job = await app.job_manager.fetch_job(
+                queues=["article_ingestion"], worker_id=dead
+            )
             assert job is not None and job.id is not None
             job_id = job.id
             async with storing(database) as store:
@@ -244,7 +250,7 @@ def test_recovered_completed_discovery_succeeds_without_fetch_or_extraction(
     with psycopg.connect(database) as connection:
         assert connection.execute("SELECT count(*) FROM articles").fetchone() == (1,)
         assert connection.execute(
-            "SELECT count(*) FROM procrastinate_jobs WHERE queue_name = 'index'"
+            "SELECT count(*) FROM procrastinate_jobs WHERE queue_name = 'article_indexing'"
         ).fetchone() == (1,)
         assert connection.execute(
             "SELECT first_seen_at FROM discoveries WHERE url = %s", (BAD,)
@@ -278,7 +284,7 @@ def test_terminal_poll_failure_still_schedules_one_regular_cycle(
         retry_attempts=3,
         retry_base_seconds=0.01,
         retry_max_seconds=0.02,
-        fetch=replace(defaults.fetch, min_delay_seconds=0.001),
+        fetch_limits=replace(defaults.fetch_limits, min_delay_seconds=0.001),
     )
 
     async def run() -> None:
@@ -287,12 +293,12 @@ def test_terminal_poll_failure_still_schedules_one_regular_cycle(
             def failed() -> bool:
                 with psycopg.connect(database) as connection:
                     return connection.execute(
-                        "SELECT count(*) FROM procrastinate_jobs WHERE queue_name = 'poll' AND status = 'failed'"
+                        "SELECT count(*) FROM procrastinate_jobs WHERE queue_name = 'feed_poll' AND status = 'failed'"
                     ).fetchone() == (1,)
 
             await consume_until(app, failed)
             pending = list(
-                await app.job_manager.list_jobs_async(queue="poll", status="todo")
+                await app.job_manager.list_jobs_async(queue="feed_poll", status="todo")
             )
             assert len(pending) == 1 and pending[0].scheduled_at is not None
             assert pending[0].scheduled_at > datetime.now(UTC)

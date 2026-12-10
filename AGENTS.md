@@ -72,7 +72,7 @@ A folder appears with its first real code: no empty stubs.
 
 - **Two paths, two processes, one image.** Ingestion and search meet only in `storage/` and `index/`.
 - **Imports point one way:** entry points → `wiring` → `pipelines` → stages → `model`. Stages never import each other, and only `wiring/` and tests import an implementation. The PR that adds a folder adds its rule to `tests/unit/test_import_boundaries.py`.
-- **Contracts only where a second implementation is expected:** source, fetcher, embedder, index. Everything else is plain functions or concrete Postgres modules.
+- **Contracts only where a second implementation is expected:** feed parser, fetcher, embedder, index. Everything else is plain functions or concrete Postgres modules.
 - **The index returns ranked lists, not scores**, and `rank/` fuses them by position. The index can be rebuilt from `storage/` without refetching.
 - **Vectors record their model and dimension**; startup refuses a mismatch.
 

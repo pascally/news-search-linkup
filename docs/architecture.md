@@ -19,7 +19,41 @@ flowchart LR
     API -.-> Grafana
 ```
 
-Discovery, fetch, extraction, embedding, retrieval and ranking each live in their own module. Wiring picks the implementations. Source, fetcher, embedder and index have contracts. The worker shares a database pool with Procrastinate, article storage and indexing.
+Discovery, fetch, extraction, embedding, retrieval and ranking each live in their own module. Wiring picks the implementations. Feed parser, fetcher, embedder and index have contracts. The worker shares a database pool with Procrastinate, article storage and indexing.
+
+`FeedParser.parse` returns `FeedItem` values with a `discovered_url`. `Fetcher` handles both `fetch_page` and conditional `fetch_feed` calls. `FetchedPage.final_url` and `FetchResponse.final_url` name the URL reached after redirects.
+
+```mermaid
+classDiagram
+    class FeedParser {
+        parse(content, feed_url, first_seen_at) FeedItem[]
+    }
+    class RssFeedParser
+    class Fetcher {
+        fetch_page(url) FetchedPage
+        fetch_feed(url, etag, last_modified) FetchResponse
+    }
+    class HttpFetcher
+    class FeedItem {
+        discovered_url
+    }
+    class FetchedPage {
+        final_url
+        content
+    }
+    class FetchResponse {
+        final_url
+        content
+        status
+        etag
+        last_modified
+    }
+    FeedParser <|.. RssFeedParser
+    Fetcher <|.. HttpFetcher
+    FeedParser --> FeedItem
+    Fetcher --> FetchedPage
+    Fetcher --> FetchResponse
+```
 
 ## Ingesting one article
 
@@ -28,28 +62,24 @@ sequenceDiagram
     participant P as Publisher
     participant W as Worker
     participant D as Postgres
-    W->>P: Poll RSS with saved validators
-    P-->>W: Feed bytes or 304
-    W->>D: Save discoveries and queue new URLs together
-    W->>D: Claim a fetch job and check completion
-    alt Already complete
-        W->>D: Acknowledge the job
-    else New page
-        W->>P: Check robots and fetch the page
-        P-->>W: Article HTML
-        W->>W: Extract title, text, canonical URL and hash
-        W->>D: Commit the article, its index job and discovery completion
-        W->>D: Acknowledge the fetch job
-    end
-    W->>D: Claim one index job and read the article
+    W->>P: Run poll_feed and fetch_feed with saved validators
+    P-->>W: Feed bytes with a new article link
+    W->>D: record_discoveries and enqueue_article_ingestion together
+    W->>D: Claim ingest_article and check discovery_is_complete
+    W->>P: Check robots and fetch_page
+    P-->>W: Article HTML
+    W->>W: Extract title, text, canonical URL and hash
+    W->>D: Commit the new article, enqueue_article_indexing and discovery completion
+    W->>D: Acknowledge ingest_article
+    W->>D: Claim index_article and load_article_for_indexing
     W->>W: Embed the title and opening text
-    W->>D: Save the vector if the ID and expected hash match
-    W->>D: Acknowledge the index job
+    W->>D: write_embedding if the ID and expected hash match
+    W->>D: Acknowledge index_article
 ```
 
 - **Discovery.** Each feed has one waiting poll. A poll uses ETag or Last-Modified when the server provides it. A 304 yields no discoveries. A damaged feed can still contribute its valid links. A warning names the feed and gives the reasons for any skipped entries or parser flags.
-- **Fetch.** One poll or fetch job per hostname can run at a time. HTTP requests, robots requests and redirect hops also share request limits. Wait for spacing or site cooldown before taking a global request slot. Check that the robots decision is still fresh once the request is admitted.
-- **Storage.** Save one article per canonical URL. A changed title or body changes the hash and clears the old vector. Save the article and its indexing job in one transaction. Each job can run again safely after a crash. It checks the current hash before writing.
+- **Fetch.** One feed poll or article ingestion job per hostname can run at a time. HTTP requests, robots requests and redirect hops also share request limits. Wait for spacing or site cooldown before taking a global request slot. Check that the robots decision is still fresh once the request is admitted.
+- **Storage.** Save one article per canonical URL. A changed title or body changes the hash and clears the old vector. Save the article and its article indexing job in one transaction. Each job can run again safely after a crash. It checks the current hash before writing.
 - **Recovery.** Temporary failures can retry with backoff. Permanent failures go straight to failed jobs. Startup and periodic recovery check for stalled jobs. The next normal poll is queued after a success or a final failure.
 - **CPU work.** Extraction returns only what comes from the page. Wiring attaches the feed and discovery time. Robots parsing, extraction and embedding use bounded threads. A cancelled call keeps its permit until its thread exits.
 
@@ -103,7 +133,7 @@ erDiagram
     articles ||--o{ procrastinate_jobs : "has indexing jobs by article ID in payload"
 ```
 
-Feeds keep validators and discoveries keep the original URL and first-seen time. Postgres computes the word index from the full title and body. A separate job embeds up to 256 tokens as a vector of 384 numbers. Startup checks the stored model and dimension. A rebuild clears embeddings and queues jobs for stored articles.
+Feeds keep validators and discoveries keep the original URL and first-seen time. Postgres computes the word index from the full title and body. A separate job embeds up to 256 tokens as a vector of 384 numbers. Startup checks the stored model and dimension. `prepare_embedding_rebuild` clears embeddings and queues jobs for stored articles. `Index.write_embedding` saves vectors. `Index.search_words` and `Index.search_vectors` return ranked article IDs.
 
 ## Telemetry
 

@@ -23,7 +23,7 @@ def _article_url(value: object) -> str:
 
 
 @dataclass(frozen=True)
-class RssSource:
+class RssFeedParser:
     logger: Logger
 
     def parse(

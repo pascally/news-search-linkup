@@ -25,7 +25,7 @@ from news_search.config import load_config
 from news_search.model import Article
 from news_search.process.dedup import content_hash
 from news_search.storage.migrate import migrate
-from news_search.wiring.search import open_search, search_index
+from news_search.wiring.search import open_search, open_search_index
 from news_search.wiring.worker import open_worker
 from tests.storage_support import storing
 
@@ -66,7 +66,7 @@ async def ingest(database: str, articles: list[dict[str, str]]) -> None:
             )
     async with open_worker(config) as worker:
         await worker.run_worker_async(
-            queues=["index"], wait=False, install_signal_handlers=False
+            queues=["article_indexing"], wait=False, install_signal_handlers=False
         )
 
 
@@ -200,11 +200,13 @@ def test_search_pool_uses_wider_hnsw_search_for_fifty_candidates(database: str) 
     config = replace(load_config({}), search_database_url=database)
 
     async def scenario() -> None:
-        async with search_index(config) as index:
+        async with open_search_index(config) as index:
             async with index.pool.connection() as connection:
                 cursor = await connection.execute("SHOW hnsw.ef_search")
                 assert await cursor.fetchone() == ("800",)
-            assert len(await index.nearest((1.0,) + (0.0,) * 383, limit=50)) == 50
+            assert (
+                len(await index.search_vectors((1.0,) + (0.0,) * 383, limit=50)) == 50
+            )
 
     asyncio.run(scenario())
 

@@ -41,12 +41,19 @@ class Search:
                 with self.telemetry.stage("search.embed", None):
                     vectors = await self.embedder.embed((query.text,))
                 with self.telemetry.stage("search.words", None):
-                    words = await self.index.words(query.text, limit=CANDIDATES)
+                    word_ids = await self.index.search_words(
+                        query.text, limit=CANDIDATES
+                    )
                 with self.telemetry.stage("search.vectors", None):
-                    nearest = await self.index.nearest(vectors[0], limit=CANDIDATES)
+                    vector_ids = await self.index.search_vectors(
+                        vectors[0], limit=CANDIDATES
+                    )
                 with self.telemetry.stage("search.fuse", None):
                     ids = fuse(
-                        words, nearest, limit=RESULT_LIMIT, rank_constant=RANK_CONSTANT
+                        word_ids,
+                        vector_ids,
+                        limit=RESULT_LIMIT,
+                        rank_constant=RANK_CONSTANT,
                     )
                 with self.telemetry.stage("search.load", None):
                     return await self.load(ids)

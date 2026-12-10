@@ -30,7 +30,7 @@ from news_search.telemetry import capture_stage_durations
 from news_search.wiring.bench_search import TARGET_RATE, require_k6, send_hold
 from news_search.wiring.embedding import build_embedder
 from news_search.wiring.evaluation import load_evaluation_queries
-from news_search.wiring.search import SearchCall, search_index
+from news_search.wiring.search import SearchCall, open_search_index
 
 LOGGER = logging.getLogger(__name__)
 
@@ -76,7 +76,7 @@ async def trial(
 ) -> dict[str, object]:
     @asynccontextmanager
     async def resources() -> AsyncIterator[SearchCall]:
-        async with search_index(
+        async with open_search_index(
             replace(config, search_database_url=mode.database_url),
             ef_search=mode.ef_search,
         ) as index:

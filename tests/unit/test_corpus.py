@@ -12,7 +12,7 @@ from time import time
 import httpx
 import pytest
 
-from news_search.collect.rss import RssSource
+from news_search.collect.rss import RssFeedParser
 from news_search.model import FetchedPage
 from news_search.process.extract import extract
 from scripts.prepare_corpus import CorpusPlan, download_range, prepare, read_cache
@@ -107,7 +107,7 @@ def test_frozen_sources_serve_the_same_articles(
 
     expected_bulk = ["https://example.test/known", "http://corpus-1:8080/articles/2"]
     expected_steady = ["http://corpus-2:8080/articles/3"]
-    feeds = RssSource(logging.getLogger(__name__))
+    feeds = RssFeedParser(logging.getLogger(__name__))
     for bundle in (local_bundle, remote_bundle):
         assert (bundle / "bulk-urls.txt").read_text().splitlines() == expected_bulk
         assert (bundle / "steady-urls.txt").read_text().splitlines() == expected_steady
@@ -121,10 +121,13 @@ def test_frozen_sources_serve_the_same_articles(
                     feed_url=f"http://corpus-{lane}:8080/feeds/{lane}.xml",
                     first_seen_at=datetime.now(UTC),
                 )
-                assert item.url == f"http://corpus-{lane}:8080/articles/{lane + 1}"
+                assert (
+                    item.discovered_url
+                    == f"http://corpus-{lane}:8080/articles/{lane + 1}"
+                )
                 page = client.get(f"/articles/{lane + 1}")
                 page.raise_for_status()
-                article = extract(FetchedPage(item.url, page.content))
+                article = extract(FetchedPage(item.discovered_url, page.content))
                 assert article.canonical_url == canonical
                 assert "the harbour after the storm" in article.text
             assert "<item>" not in client.get("/feeds/2.xml").text

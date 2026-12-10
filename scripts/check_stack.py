@@ -53,7 +53,7 @@ def index_snapshot() -> list[tuple[object, ...]]:
         options="-c statement_timeout=3000",
     ) as connection:
         return connection.execute(
-            "SELECT a.canonical_url, j.args->>'content_hash', j.args->>'traceparent' FROM procrastinate_jobs j JOIN articles a ON a.id = (j.args->>'article_id')::bigint WHERE j.queue_name = 'index' AND j.status = 'succeeded' ORDER BY a.canonical_url"
+            "SELECT a.canonical_url, j.args->>'content_hash', j.args->>'traceparent' FROM procrastinate_jobs j JOIN articles a ON a.id = (j.args->>'article_id')::bigint WHERE j.queue_name = 'article_indexing' AND j.status = 'succeeded' ORDER BY a.canonical_url"
         ).fetchall()
 
 

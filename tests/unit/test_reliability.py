@@ -27,7 +27,7 @@ NOW = datetime(2026, 12, 6, tzinfo=UTC)
 )
 def test_job_source_is_a_url_or_absent(kwargs: JSONDict, expected: str | None) -> None:
     job = Job(
-        task_name="recover",
+        task_name="recover_stalled_jobs",
         queue="maintenance",
         lock=None,
         queueing_lock=None,
@@ -52,8 +52,8 @@ def test_backoff_grows_and_is_capped(attempt: int, seconds: int) -> None:
     decision = policy().get_retry_decision(
         exception=ConnectionError("temporary"),
         job=Job(
-            task_name="fetch",
-            queue="fetch",
+            task_name="ingest_article",
+            queue="article_ingestion",
             lock=None,
             queueing_lock=None,
             attempts=attempt,
@@ -66,10 +66,19 @@ def test_backoff_grows_and_is_capped(attempt: int, seconds: int) -> None:
 
 def test_five_attempts_include_the_first_and_jitter_changes_the_delay() -> None:
     job = Job(
-        task_name="fetch", queue="fetch", lock=None, queueing_lock=None, attempts=4
+        task_name="ingest_article",
+        queue="article_ingestion",
+        lock=None,
+        queueing_lock=None,
+        attempts=4,
     )
     assert policy().get_retry_decision(exception=ConnectionError(), job=job) is None
-    job = Job(task_name="fetch", queue="fetch", lock=None, queueing_lock=None)
+    job = Job(
+        task_name="ingest_article",
+        queue="article_ingestion",
+        lock=None,
+        queueing_lock=None,
+    )
     decision = policy(jitter=0).get_retry_decision(exception=ConnectionError(), job=job)
     assert decision is not None and decision.retry_at == NOW + timedelta(seconds=2.5)
 
@@ -77,7 +86,12 @@ def test_five_attempts_include_the_first_and_jitter_changes_the_delay() -> None:
 def test_retry_after_is_a_lower_bound_on_a_429_retry() -> None:
     decision = policy(pause=30).get_retry_decision(
         exception=FetchError("https://example.test/a", "HTTP 429", status_code=429),
-        job=Job(task_name="fetch", queue="fetch", lock=None, queueing_lock=None),
+        job=Job(
+            task_name="ingest_article",
+            queue="article_ingestion",
+            lock=None,
+            queueing_lock=None,
+        ),
     )
     assert decision is not None and decision.retry_at == NOW + timedelta(seconds=30)
 
@@ -102,13 +116,13 @@ def test_fetcher_exposes_only_the_remaining_capped_site_pause() -> None:
         ) as (fetcher, clock, _calls):
             assert isinstance(fetcher, HttpFetcher)
             with pytest.raises(FetchError):
-                await fetcher.fetch("https://example.test/a")
-            assert fetcher.retry_after_seconds("https://example.test/a") == 30
-            assert fetcher.retry_after_seconds("https://other.test/a") == 0
+                await fetcher.fetch_page("https://example.test/a")
+            assert fetcher.remaining_site_pause_seconds("https://example.test/a") == 30
+            assert fetcher.remaining_site_pause_seconds("https://other.test/a") == 0
             clock.advance(10)
-            assert fetcher.retry_after_seconds("https://example.test/a") == 20
+            assert fetcher.remaining_site_pause_seconds("https://example.test/a") == 20
             clock.advance(25)
-            assert fetcher.retry_after_seconds("https://example.test/a") == 0
+            assert fetcher.remaining_site_pause_seconds("https://example.test/a") == 0
 
     asyncio.run(run())
 
@@ -118,14 +132,24 @@ def test_shutdown_cancellation_can_be_rescheduled() -> None:
 
     decision = policy().get_retry_decision(
         exception=asyncio.CancelledError(),
-        job=Job(task_name="fetch", queue="fetch", lock=None, queueing_lock=None),
+        job=Job(
+            task_name="ingest_article",
+            queue="article_ingestion",
+            lock=None,
+            queueing_lock=None,
+        ),
     )
     assert decision is not None
 
 
 @pytest.mark.parametrize("status", [400, 401, 403, 404, 410, 422])
 def test_permanent_http_failures_stop_after_the_first_attempt(status: int) -> None:
-    job = Job(task_name="fetch", queue="fetch", lock=None, queueing_lock=None)
+    job = Job(
+        task_name="ingest_article",
+        queue="article_ingestion",
+        lock=None,
+        queueing_lock=None,
+    )
     assert (
         policy().get_retry_decision(
             exception=FetchError(
@@ -139,7 +163,12 @@ def test_permanent_http_failures_stop_after_the_first_attempt(status: int) -> No
 
 @pytest.mark.parametrize("status", [408, 429, 500, 503, 599])
 def test_transient_http_failures_can_retry(status: int) -> None:
-    job = Job(task_name="fetch", queue="fetch", lock=None, queueing_lock=None)
+    job = Job(
+        task_name="ingest_article",
+        queue="article_ingestion",
+        lock=None,
+        queueing_lock=None,
+    )
     assert (
         policy().get_retry_decision(
             exception=FetchError(
@@ -168,7 +197,12 @@ def test_transient_http_failures_can_retry(status: int) -> None:
 def test_non_transient_failures_are_retained_without_retry(
     error: BaseException,
 ) -> None:
-    job = Job(task_name="fetch", queue="fetch", lock=None, queueing_lock=None)
+    job = Job(
+        task_name="ingest_article",
+        queue="article_ingestion",
+        lock=None,
+        queueing_lock=None,
+    )
     assert policy().get_retry_decision(exception=error, job=job) is None
 
 
@@ -194,7 +228,12 @@ def test_non_transient_failures_are_retained_without_retry(
     ],
 )
 def test_transient_transport_and_database_failures_can_retry(error: Exception) -> None:
-    job = Job(task_name="fetch", queue="fetch", lock=None, queueing_lock=None)
+    job = Job(
+        task_name="ingest_article",
+        queue="article_ingestion",
+        lock=None,
+        queueing_lock=None,
+    )
     assert policy().get_retry_decision(exception=error, job=job) is not None
 
 
@@ -210,6 +249,11 @@ def test_native_connector_wrapper_preserves_the_database_retry_decision(
 ) -> None:
     error = ConnectorException()
     error.__cause__ = cause
-    job = Job(task_name="fetch", queue="fetch", lock=None, queueing_lock=None)
+    job = Job(
+        task_name="ingest_article",
+        queue="article_ingestion",
+        lock=None,
+        queueing_lock=None,
+    )
     decision = policy().get_retry_decision(exception=error, job=job)
     assert (decision is not None) is retryable

@@ -5,8 +5,8 @@ from procrastinate import App
 from psycopg import AsyncConnection
 from psycopg_pool import AsyncConnectionPool
 
-from news_search.model import Article, FeedItem, FetchedFeed, IndexArticle
-from news_search.storage.queue import Queue
+from news_search.model import Article, ArticleForIndexing, FeedItem, FetchResponse
+from news_search.storage.queue import JobQueue
 
 
 class Store:
@@ -14,9 +14,11 @@ class Store:
         self, pool: AsyncConnectionPool[AsyncConnection[tuple[object, ...]]], app: App
     ) -> None:
         self.pool = pool
-        self.queue = Queue(app)
+        self.queue = JobQueue(app)
 
-    async def for_index(self, article_id: int) -> IndexArticle | None:
+    async def load_article_for_indexing(
+        self, article_id: int
+    ) -> ArticleForIndexing | None:
         async with self.pool.connection() as connection:
             row = cast(
                 tuple[int, str | None, str, str, str, datetime, bool] | None,
@@ -27,9 +29,9 @@ class Store:
                     )
                 ).fetchone(),
             )
-        return None if row is None else IndexArticle(*row)
+        return None if row is None else ArticleForIndexing(*row)
 
-    async def rebuild(self, traceparent: str | None) -> int:
+    async def prepare_embedding_rebuild(self, traceparent: str | None) -> int:
         async with self.pool.connection() as connection:
             await connection.execute(
                 "UPDATE articles SET embedding = NULL, embedding_model = NULL, embedding_dimension = NULL"
@@ -49,7 +51,7 @@ class Store:
                 if len(rows) == 0:
                     return total
                 for article_id, expected_hash in rows:
-                    await self.queue.index(
+                    await self.queue.enqueue_article_indexing(
                         connection, article_id, expected_hash, traceparent
                     )
                 last = rows[-1][0]
@@ -68,38 +70,42 @@ class Store:
             )
             return validators if validators is not None else (None, None)
 
-    async def not_modified(self, feed_url: str, response: FetchedFeed) -> None:
+    async def update_feed_validators(
+        self, feed_url: str, response: FetchResponse
+    ) -> None:
         async with self.pool.connection() as connection:
             await connection.execute(
                 "UPDATE feeds SET etag = COALESCE(%s, etag), last_modified = COALESCE(%s, last_modified) WHERE url = %s",
                 (response.etag, response.last_modified, feed_url),
             )
 
-    async def discover(
+    async def record_discoveries(
         self,
         feed_url: str,
-        response: FetchedFeed,
+        response: FetchResponse,
         items: tuple[FeedItem, ...],
         traceparent: str | None,
     ) -> None:
         async with self.pool.connection() as connection:
             corrections: dict[int, datetime] = {}
-            for item in sorted(items, key=lambda item: item.url):
+            for item in sorted(items, key=lambda item: item.discovered_url):
                 inserted_discovery = await (
                     await connection.execute(
                         "INSERT INTO discoveries (url, feed_url, first_seen_at) VALUES (%s, %s, %s) ON CONFLICT (url) DO NOTHING RETURNING url",
-                        (item.url, item.feed_url, item.first_seen_at),
+                        (item.discovered_url, item.feed_url, item.first_seen_at),
                     )
                 ).fetchone()
                 if inserted_discovery is not None:
-                    await self.queue.fetch(connection, item, traceparent)
+                    await self.queue.enqueue_article_ingestion(
+                        connection, item, traceparent
+                    )
                 else:
                     existing = cast(
                         tuple[int | None, datetime] | None,
                         await (
                             await connection.execute(
                                 "UPDATE discoveries SET first_seen_at = LEAST(first_seen_at, %s) WHERE url = %s RETURNING article_id, first_seen_at",
-                                (item.first_seen_at, item.url),
+                                (item.first_seen_at, item.discovered_url),
                             )
                         ).fetchone(),
                     )
@@ -118,7 +124,7 @@ class Store:
                 (feed_url, response.etag, response.last_modified),
             )
 
-    async def completed(self, discovered_url: str) -> bool:
+    async def discovery_is_complete(self, discovered_url: str) -> bool:
         async with self.pool.connection() as connection:
             row = await (
                 await connection.execute(
@@ -183,7 +189,7 @@ class Store:
             )
             changed = article_row is not None
             if article_row is not None:
-                await self.queue.index(
+                await self.queue.enqueue_article_indexing(
                     connection, article_row[0], article.content_hash, traceparent
                 )
             else:

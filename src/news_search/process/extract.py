@@ -15,17 +15,17 @@ class ExtractionError(Exception):
 
 def extract(page: FetchedPage) -> ExtractedContent:
     document = trafilatura.bare_extraction(
-        page.content, url=page.url, with_metadata=True, include_comments=False
+        page.content, url=page.final_url, with_metadata=True, include_comments=False
     )
     if (
         not isinstance(document, Document)
         or not document.text
         or not document.text.strip()
     ):
-        raise ExtractionError(page.url, "no article text")
+        raise ExtractionError(page.final_url, "no article text")
     return ExtractedContent(
         title=document.title,
         text=document.text,
-        canonical_url=canonical_url(document.url, page.url),
+        canonical_url=canonical_url(document.url, page.final_url),
         content_hash=content_hash(document.title, document.text),
     )

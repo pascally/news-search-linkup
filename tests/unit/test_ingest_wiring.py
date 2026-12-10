@@ -59,12 +59,12 @@ def test_configured_user_agent_reaches_robots_articles_and_redirects(
             env["NEWS_FETCH_USER_AGENT"] = override
         config = load_config(env)
         async with open_fetcher(
-            config.fetch,
+            config.fetch_limits,
             logging.getLogger("test.wiring"),
             user_agent=config.fetch_user_agent,
         ) as fetcher:
-            page = await fetcher.fetch("https://example.test/start")
-        assert page.url == "https://other.test/article"
+            page = await fetcher.fetch_page("https://example.test/start")
+        assert page.final_url == "https://other.test/article"
         assert page.content == PAGE
         assert requests == [
             ("example.test", "/robots.txt", expected),

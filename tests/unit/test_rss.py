@@ -6,7 +6,7 @@ from typing import cast
 
 import pytest
 
-from news_search.collect.rss import RssSource
+from news_search.collect.rss import RssFeedParser
 
 FEEDS = Path(__file__).parents[1] / "fixtures/feeds"
 FEED_URL = "https://example.test/feed.xml"
@@ -14,8 +14,8 @@ DISCOVERED = datetime(2026, 12, 5, 12, tzinfo=UTC)
 
 
 @pytest.fixture
-def source() -> RssSource:
-    return RssSource(logger=logging.getLogger("test.rss"))
+def source() -> RssFeedParser:
+    return RssFeedParser(logger=logging.getLogger("test.rss"))
 
 
 @pytest.mark.parametrize(
@@ -28,7 +28,7 @@ def source() -> RssSource:
     ],
 )
 def test_saved_news_responses_return_expected_urls(
-    source: RssSource, caplog: pytest.LogCaptureFixture, name: str, feed_url: str
+    source: RssFeedParser, caplog: pytest.LogCaptureFixture, name: str, feed_url: str
 ) -> None:
     expected = cast(
         dict[str, list[str]],
@@ -39,7 +39,7 @@ def test_saved_news_responses_return_expected_urls(
         (FEEDS / name).read_bytes(), feed_url=feed_url, first_seen_at=DISCOVERED
     )
 
-    assert [item.url for item in items] == expected[name]
+    assert [item.discovered_url for item in items] == expected[name]
     assert all(
         item.feed_url == feed_url and item.first_seen_at == DISCOVERED for item in items
     )
@@ -48,7 +48,7 @@ def test_saved_news_responses_return_expected_urls(
 
 @pytest.mark.parametrize("name", ["two-entries.xml", "empty.xml"])
 def test_valid_feeds_do_not_warn(
-    source: RssSource, caplog: pytest.LogCaptureFixture, name: str
+    source: RssFeedParser, caplog: pytest.LogCaptureFixture, name: str
 ) -> None:
     source.parse(
         (FEEDS / name).read_bytes(), feed_url=FEED_URL, first_seen_at=DISCOVERED
@@ -59,7 +59,7 @@ def test_valid_feeds_do_not_warn(
 
 @pytest.mark.parametrize("body_kind", ["file-path", "url"])
 def test_response_bytes_are_never_opened_as_a_file_or_url(
-    source: RssSource, caplog: pytest.LogCaptureFixture, body_kind: str
+    source: RssFeedParser, caplog: pytest.LogCaptureFixture, body_kind: str
 ) -> None:
     content = (
         str(FEEDS / "two-entries.xml").encode()
@@ -76,13 +76,13 @@ def test_response_bytes_are_never_opened_as_a_file_or_url(
 
 
 def test_recovered_entries_and_skips_share_one_warning(
-    source: RssSource, caplog: pytest.LogCaptureFixture
+    source: RssFeedParser, caplog: pytest.LogCaptureFixture
 ) -> None:
     content = (FEEDS / "flagged-recovered.xml").read_bytes()
 
     items = source.parse(content, feed_url=FEED_URL, first_seen_at=DISCOVERED)
 
-    assert [item.url for item in items] == [
+    assert [item.discovered_url for item in items] == [
         "https://example.test/one",
         "https://example.test/two",
     ]
@@ -97,7 +97,7 @@ def test_recovered_entries_and_skips_share_one_warning(
 
 
 def test_flag_alone_warns_without_losing_recovered_entries(
-    source: RssSource, caplog: pytest.LogCaptureFixture
+    source: RssFeedParser, caplog: pytest.LogCaptureFixture
 ) -> None:
     content = (
         (FEEDS / "two-entries.xml")
@@ -121,7 +121,7 @@ def test_flag_alone_warns_without_losing_recovered_entries(
     ],
 )
 def test_bad_feed_does_not_prevent_next_feed_succeeding(
-    source: RssSource,
+    source: RssFeedParser,
     caplog: pytest.LogCaptureFixture,
     name: str,
     reason: str,
@@ -138,7 +138,7 @@ def test_bad_feed_does_not_prevent_next_feed_succeeding(
     )
 
     assert len(broken) == count
-    assert [item.url for item in healthy] == [
+    assert [item.discovered_url for item in healthy] == [
         "https://example.test/one",
         "https://example.test/café?a=1&b=2",
     ]
@@ -162,7 +162,7 @@ def test_bad_feed_does_not_prevent_next_feed_succeeding(
     ],
 )
 def test_invalid_urls_are_skipped_with_one_warning(
-    source: RssSource, caplog: pytest.LogCaptureFixture, url: str, reason: str
+    source: RssFeedParser, caplog: pytest.LogCaptureFixture, url: str, reason: str
 ) -> None:
     content = (
         (FEEDS / "two-entries.xml")
@@ -172,14 +172,16 @@ def test_invalid_urls_are_skipped_with_one_warning(
 
     items = source.parse(content, feed_url=FEED_URL, first_seen_at=DISCOVERED)
 
-    assert [item.url for item in items] == ["https://example.test/café?a=1&b=2"]
+    assert [item.discovered_url for item in items] == [
+        "https://example.test/café?a=1&b=2"
+    ]
     assert len(caplog.records) == 1
     assert FEED_URL in caplog.text
     assert reason in caplog.text
 
 
 def test_url_check_accepts_a_link_normalized_by_the_parser(
-    source: RssSource, caplog: pytest.LogCaptureFixture
+    source: RssFeedParser, caplog: pytest.LogCaptureFixture
 ) -> None:
     content = (
         (FEEDS / "two-entries.xml")
@@ -189,7 +191,7 @@ def test_url_check_accepts_a_link_normalized_by_the_parser(
 
     items = source.parse(content, feed_url=FEED_URL, first_seen_at=DISCOVERED)
 
-    assert [item.url for item in items] == [
+    assert [item.discovered_url for item in items] == [
         "https://missing-host",
         "https://example.test/café?a=1&b=2",
     ]
@@ -197,7 +199,7 @@ def test_url_check_accepts_a_link_normalized_by_the_parser(
 
 
 def test_each_parse_gets_its_own_combined_warning(
-    source: RssSource, caplog: pytest.LogCaptureFixture
+    source: RssFeedParser, caplog: pytest.LogCaptureFixture
 ) -> None:
     content = (FEEDS / "flagged-recovered.xml").read_bytes()
 
