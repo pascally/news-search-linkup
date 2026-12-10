@@ -54,7 +54,7 @@ class Store:
                     await self.queue.enqueue_article_indexing(
                         connection, article_id, expected_hash, traceparent
                     )
-                last = rows[-1][0]
+                last, _ = rows[-1]
                 total += len(rows)
 
     async def load_feed_validators(
@@ -111,10 +111,15 @@ class Store:
                             )
                         ).fetchone(),
                     )
-                    if existing is not None and existing[0] is not None:
-                        corrections[existing[0]] = min(
-                            corrections.get(existing[0], existing[1]), existing[1]
-                        )
+                    if existing is not None:
+                        existing_article_id, existing_first_seen_at = existing
+                        if existing_article_id is not None:
+                            corrections[existing_article_id] = min(
+                                corrections.get(
+                                    existing_article_id, existing_first_seen_at
+                                ),
+                                existing_first_seen_at,
+                            )
             # Take every discovery lock before any article lock, as save_article does.
             for article_id, first_seen_at in sorted(corrections.items()):
                 await connection.execute(
@@ -136,7 +141,8 @@ class Store:
             ).fetchone()
         if row is None:
             raise ValueError("Article has no saved discovery")
-        return row[0] is not None
+        (article_id,) = row
+        return article_id is not None
 
     async def save_article(
         self,
@@ -158,9 +164,9 @@ class Store:
                 )
                 if discovery is None:
                     raise ValueError("Article has no saved discovery")
-                if discovery[0] is not None:
+                linked_article_id, first_seen_at = discovery
+                if linked_article_id is not None:
                     return False
-                first_seen_at = discovery[1]
             else:
                 first_seen_at = article.first_seen_at
             article_row = cast(
@@ -191,8 +197,9 @@ class Store:
             )
             changed = article_row is not None
             if article_row is not None:
+                (article_id,) = article_row
                 await self.queue.enqueue_article_indexing(
-                    connection, article_row[0], article.content_hash, traceparent
+                    connection, article_id, article.content_hash, traceparent
                 )
             else:
                 article_row = cast(
@@ -207,8 +214,9 @@ class Store:
             if discovered_url is not None:
                 if article_row is None:
                     raise RuntimeError("Article disappeared during its transaction")
+                (article_id,) = article_row
                 await connection.execute(
                     "UPDATE discoveries SET article_id = %s WHERE url = %s",
-                    (article_row[0], discovered_url),
+                    (article_id, discovered_url),
                 )
             return changed
