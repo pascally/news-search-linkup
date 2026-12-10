@@ -123,10 +123,11 @@ class HttpFetcher:
             ]
         )
 
-    # Call these state helpers with _traffic_changed held.
+    # Runs with _traffic_changed held.
     def _robots_rules_current(
         self, robots_rules: _CachedRobots | None, url: httpx.URL, now: float
     ) -> bool:
+        # None means this is the robots.txt request itself.
         if robots_rules is None:
             return True
         return not (
@@ -134,6 +135,7 @@ class HttpFetcher:
             or self._robots_by_origin.get(self._origin(url)) is not robots_rules
         )
 
+    # Runs with _traffic_changed held.
     def _try_take_slot(self, site: _SiteTraffic, url: httpx.URL, now: float) -> bool:
         if (
             site.requests_in_flight < self._limits.per_site
@@ -148,6 +150,7 @@ class HttpFetcher:
             return True
         return False
 
+    # Runs with _traffic_changed held and wakes the waiting jobs.
     def _release_slot(self, site: _SiteTraffic) -> None:
         site.requests_in_flight -= 1
         self._requests_in_flight -= 1
@@ -174,7 +177,9 @@ class HttpFetcher:
                         break
                     await self._traffic_changed.wait()  # Wait for request capacity.
                     continue  # Recheck robots rules and timing after waking.
-            await self._sleep(seconds_until_site_ready)  # Honor timing with slots free.
+            await self._sleep(
+                seconds_until_site_ready
+            )  # Too early for this site, so the job sleeps holding neither the lock nor a slot.
         try:
             yield
         finally:
