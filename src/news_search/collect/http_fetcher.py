@@ -123,6 +123,36 @@ class HttpFetcher:
             ]
         )
 
+    # Call these state helpers with _traffic_changed held.
+    def _robots_rules_current(
+        self, robots_rules: _CachedRobots | None, url: httpx.URL, now: float
+    ) -> bool:
+        if robots_rules is None:
+            return True
+        return not (
+            robots_rules.expires_at <= now
+            or self._robots_by_origin.get(self._origin(url)) is not robots_rules
+        )
+
+    def _try_take_slot(self, site: _SiteTraffic, url: httpx.URL, now: float) -> bool:
+        if (
+            site.requests_in_flight < self._limits.per_site
+            and self._requests_in_flight < self._limits.total
+        ):
+            site.requests_in_flight += 1
+            self._requests_in_flight += 1
+            site.last_request_started_at = now
+            site.next_request_allowed_at = now + self._request_interval_seconds(
+                url.host
+            )
+            return True
+        return False
+
+    def _release_slot(self, site: _SiteTraffic) -> None:
+        site.requests_in_flight -= 1
+        self._requests_in_flight -= 1
+        self._traffic_changed.notify_all()
+
     @asynccontextmanager
     async def _request_slot(
         self, url: httpx.URL, *, is_robots_request: bool
@@ -134,37 +164,22 @@ class HttpFetcher:
             )
             async with self._traffic_changed:
                 now = self._now()
-                if robots_rules is not None and (
-                    robots_rules.expires_at <= now
-                    or self._robots_by_origin.get(self._origin(url)) is not robots_rules
-                ):
-                    continue
+                if not self._robots_rules_current(robots_rules, url, now):
+                    continue  # Reload expired or replaced robots rules.
                 seconds_until_site_ready = (
                     max(site.next_request_allowed_at, site.cooldown_until) - now
                 )
                 if seconds_until_site_ready <= 0:
-                    if (
-                        site.requests_in_flight < self._limits.per_site
-                        and self._requests_in_flight < self._limits.total
-                    ):
-                        site.requests_in_flight += 1
-                        self._requests_in_flight += 1
-                        site.last_request_started_at = now
-                        site.next_request_allowed_at = (
-                            now + self._request_interval_seconds(url.host)
-                        )
+                    if self._try_take_slot(site, url, now):
                         break
-                    await self._traffic_changed.wait()
-                    continue
-            # Time spent waiting for a site never reserves global capacity.
-            await self._sleep(seconds_until_site_ready)
+                    await self._traffic_changed.wait()  # Wait for request capacity.
+                    continue  # Recheck robots rules and timing after waking.
+            await self._sleep(seconds_until_site_ready)  # Honor timing with slots free.
         try:
             yield
         finally:
             async with self._traffic_changed:
-                site.requests_in_flight -= 1
-                self._requests_in_flight -= 1
-                self._traffic_changed.notify_all()
+                self._release_slot(site)
 
     @staticmethod
     def _origin(url: httpx.URL) -> tuple[str, str, int]:
