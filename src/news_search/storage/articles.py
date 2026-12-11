@@ -195,7 +195,7 @@ class Store:
                     )
                 ).fetchone(),
             )
-            changed = article_row is not None
+            text_changed = article_row is not None
             if article_row is not None:
                 (article_id,) = article_row
                 await self.queue.enqueue_article_indexing(
@@ -219,4 +219,4 @@ class Store:
                     "UPDATE discoveries SET article_id = %s WHERE url = %s",
                     (article_id, discovered_url),
                 )
-            return changed
+            return text_changed
