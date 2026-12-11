@@ -36,7 +36,7 @@ Prints JSON with the installed version, the loaded settings and the reachable se
 
 ## Inspecting discovery
 
-A parse with malformed input or skipped entries logs one warning naming the feed and all reasons. Usable entries still become fetch jobs. The [saved feed fixtures](../tests/fixtures/feeds/README.md) cover normal and damaged replies offline.
+A parse with malformed input or skipped entries logs one warning naming the feed and all reasons. Usable entries still become article ingestion jobs. The [saved feed fixtures](../tests/fixtures/feeds/README.md) cover normal and damaged replies offline.
 
 ## Polite fetching
 
@@ -89,20 +89,24 @@ Limits are provisional. Counts are positive integers and durations are positive 
 
 When running Python on the host against Compose, set `NEWS_DATABASE_URL=postgresql://news:news@127.0.0.1:55432/news`. The Compose worker already uses the service address.
 
-Migrations can be repeated. The worker refuses a missing or incompatible schema and gives a remedy. One worker consumes the `poll`, `fetch`, `index` and `maintenance` queues. Procrastinate and storage share one Psycopg connection pool for the worker lifetime, capped at worker concurrency plus two connections. Each storage operation commits or rolls back before returning its connection. Stop normally with Ctrl-C or SIGTERM to let Procrastinate drain running jobs. Startup and periodic recovery handle jobs left running after a hard kill.
+Migrations can be repeated. The worker refuses a missing or incompatible schema and gives a remedy. One worker consumes the `feed_poll`, `article_ingestion`, `article_indexing` and `maintenance` queues. Procrastinate and storage share one Psycopg connection pool for the worker lifetime, capped at worker concurrency plus two connections. Each storage operation commits or rolls back before returning its connection. Stop normally with Ctrl-C or SIGTERM to let Procrastinate drain running jobs. Startup and periodic recovery handle jobs left running after a hard kill.
 
-Each feed has at most one waiting poll. Temporary failures reuse the current job through Procrastinate retries. Success or a terminal failure schedules the next cycle, including a permanent failure on the first attempt. The delay subtracts the current attempt's elapsed time, preserving the configured interval when the attempt finishes within it. A failed feed keeps polling. ETag and Last-Modified advance with discoveries and fetch jobs in one transaction. A 304 adds no discoveries but updates returned validators; absent headers keep their previous values. The same discovered URL never schedules a second fetch. Feed downloads share the existing robots cache, spacing, cooldowns, deadlines and decoded body cap. They also accept RSS, Atom, XML and plain text MIME types. A cross-origin redirect drops conditional headers.
+The tasks are `poll_feed` on `feed_poll`, `ingest_article` on `article_ingestion`, `index_article` on `article_indexing`, and `recover_stalled_jobs` on `maintenance`.
 
-Poll and fetch jobs use Procrastinate's mutex for the original hostname in their queued URL. At most one job for that hostname runs. Other jobs for it stay queued without occupying a job slot. A future poll does not block a ready article. Redirects use the destination's HTTP limits but retain the job's original hostname mutex. See the concurrency limits below.
+For a live system, retain old task names as aliases and keep consuming old queues, or stop producers and drain queued and retryable jobs before changing task and queue names.
 
-Articles use the canonical URL as their unique key. Equal text hashes add no index job. Changed text replaces the current article and queues its expected hash in the same transaction. Completing the discovery in that transaction makes repeated fetch delivery harmless, even after another URL updates the article. The hash does not prevent the original page download.
+Each feed has at most one waiting poll. Temporary failures reuse the current job through Procrastinate retries. Success or a terminal failure schedules the next cycle, including a permanent failure on the first attempt. The delay subtracts the current attempt's elapsed time, preserving the configured interval when the attempt finishes within it. A failed feed keeps polling. ETag and Last-Modified advance with discoveries and article ingestion jobs in one transaction. A 304 adds no discoveries but updates returned validators; absent headers keep their previous values. The same discovered URL never schedules a second ingestion job. Feed downloads share the existing robots cache, spacing, cooldowns, deadlines and decoded body cap. They also accept RSS, Atom, XML and plain text MIME types. A cross-origin redirect drops conditional headers.
+
+Poll and article ingestion jobs use Procrastinate's mutex for the original hostname in their queued URL. At most one job for that hostname runs. Other jobs for it stay queued without occupying a job slot. A future poll does not block a ready article. Redirects use the destination's HTTP limits but retain the job's original hostname mutex. See the concurrency limits below.
+
+Articles use the canonical URL as their unique key. Equal text hashes add no article indexing job. Changed text replaces the current article and queues its expected hash in the same transaction. Completing the discovery in that transaction makes repeated article ingestion delivery harmless, even after another URL updates the article. The hash does not prevent the original page download.
 
 Run `make check-integration` against local Postgres. Its default admin URL is `postgresql://news:news@localhost:55432/news`; override it with `NEWS_TEST_DATABASE_URL`. The test user must be able to create and drop temporary databases. The tests use saved feed and page responses through an HTTP mock, never publishers. CI starts the same Postgres image.
 
 
 ## Worker concurrency
 
-When a slot opens, the worker takes ready recovery jobs first, then index jobs, then poll and fetch jobs. This lets a stored article get its vector while older fetch jobs are still queued.
+When a slot opens, the worker takes ready recovery jobs first, then article indexing jobs, then poll and article ingestion jobs. This lets a stored article get its vector while older article ingestion jobs are still queued.
 
 The limits answer three questions:
 
@@ -114,8 +118,8 @@ A job slot stays occupied while its handler awaits another limit. Awaiting frees
 
 | Limit | Default | When it is held |
 |---|---|---|
-| Procrastinate jobs | 8 | From claim through completion, including waits for HTTP, extraction and storage; poll, fetch, index and maintenance share these slots |
-| Hostname execution mutex | 1 job per original hostname | Throughout a poll or fetch job; conflicting jobs stay queued before claiming |
+| Procrastinate jobs | 8 | From claim through completion, including waits for HTTP, extraction and storage; feed polls, article ingestion, article indexing and maintenance share these slots |
+| Hostname execution mutex | 1 job per original hostname | Throughout a poll or article ingestion job; conflicting jobs stay queued before claiming |
 | Feed queueing lock | 1 waiting poll per feed URL | While that poll waits in Postgres; it does not occupy a job slot |
 | Fetcher requests | 2 per actual hostname, 8 total | During an admitted network request through its response body; includes robots downloads and redirect hops |
 | HTTPX connections | 8 | Connections used by the shared HTTP client; independent of active job handlers |
@@ -148,7 +152,7 @@ HTTP 408, 429 and 5xx responses, timeouts and connection failures can retry. Rob
 
 The retry delay is randomly chosen between half and all of the current backoff window. A 429 or 503 retry uses the longer of that delay and the remaining site pause. The pause has its own cap, `NEWS_FETCH_MAX_RETRY_AFTER_SECONDS`, and can exceed the backoff window. Queued retries persist across restarts and consume no active job slot. Counts must be positive integers and durations positive finite seconds. Unrepresentable durations and a stale threshold that rounds its heartbeat interval to zero fail with a remedy.
 
-A fetch job first reads its discovery completion marker. If it is already complete, the job succeeds without downloading or extracting again. The transactional check in `Store.save` remains to protect concurrent deliveries. A missing discovery is an error.
+An article ingestion job first reads its discovery completion marker. If it is already complete, the job succeeds without downloading or extracting again. The transactional check in `Store.save_article` remains to protect concurrent deliveries. A missing discovery is an error.
 
 Recovery runs at startup and once a minute. Its native priority is higher than ordinary ingestion jobs, so it is claimed at the next free slot instead of waiting behind an article backlog. A missing heartbeat or one older than the threshold makes its running jobs eligible. A live heartbeat protects long tasks. The heartbeat interval is the smaller of ten seconds and one third of the threshold. Normal termination drains active work. If the library's shutdown grace period expires, cancellation is retryable within the same attempt limit. Failed jobs are retained when that limit is exhausted.
 
@@ -173,9 +177,9 @@ uv run --offline --no-sync python scripts/replay_ingestion.py --verify-restart
 
 This takes under five minutes on the development machine. It uses local Postgres at `NEWS_TEST_DATABASE_URL`, defaulting to the disposable service on port 55432. The database user must create and drop temporary databases. Every publisher response is supplied by an HTTP mock using saved fixtures. No public connection is made.
 
-Each of three repetitions runs normal ingestion, SIGKILL and SIGTERM against separate temporary databases. The worker pauses after eight of sixteen article commits, before acknowledging that fetch job. The SIGKILL case restarts after an accelerated 0.5-second stale threshold. The SIGTERM case releases the paused job, verifies that it succeeds before exit, and restarts the worker to finish the queue. All cases check that every article has a current vector and exactly one completed index job. Replaying the feed must preserve the URLs, hashes, discovery times and vectors without adding jobs.
+Each of three repetitions runs normal ingestion, SIGKILL and SIGTERM against separate temporary databases. The worker pauses after eight of sixteen article commits, before acknowledging that article ingestion job. The SIGKILL case restarts after an accelerated 0.5-second stale threshold. The SIGTERM case releases the paused job, verifies that it succeeds before exit, and restarts the worker to finish the queue. All cases check that every article has a current vector and exactly one completed article indexing job. Replaying the feed must preserve the URLs, hashes, discovery times and vectors without adding jobs.
 
-Use `--runs 1` for the shorter CI check and `--output PATH` to save the JSON report. Recovery time runs from SIGKILL until the original job is requeued. Drain time runs from worker start, or restart in the interrupted cases, until all fetch and index jobs succeed. This is a correctness check on a small synthetic corpus. See [benchmarks](benchmarks.md) for the full replay.
+Use `--runs 1` for the shorter CI check and `--output PATH` to save the JSON report. Recovery time runs from SIGKILL until the original job is requeued. Drain time runs from worker start, or restart in the interrupted cases, until all article ingestion and indexing jobs succeed. This is a correctness check on a small synthetic corpus. See [benchmarks](benchmarks.md) for the full replay.
 
 ## Compose and telemetry
 
@@ -202,7 +206,7 @@ Images and SDK packages are pinned. The LGTM image includes the collector, metri
 
 The worker starts when migrations finish. It does not depend on the telemetry backend being healthy. SDK batch exporters run away from ingestion, with a one-second network timeout and bounded queues. Failed exports log diagnostics and do not roll back articles. Telemetry can be lost when an exporter is unavailable or the worker is killed; Postgres jobs and articles remain the durable record.
 
-Every poll and fetch consumer starts a new trace linked to its queued `traceparent`. Fetch jobs carry the discovery span's context. Index jobs carry the storage span's context. The stages are `fetch_feed`, `parse_feed`, `discover`, `fetch`, `extract` and `store`. Each `job.*` span also carries `job_id` and `attempt`. The attempt is Procrastinate's current counter plus one, so the first automatic attempt is `1`. Manual requeues retain and advance that counter, so it is not an exact execution count after manual retries. The trace ID distinguishes each execution.
+Every feed poll and article ingestion consumer starts a new trace linked to its queued `traceparent`. Article ingestion jobs carry the discovery span's context. Article indexing jobs carry the storage span's context. The stages are `fetch_feed`, `parse_feed`, `discover`, `fetch`, `extract` and `store`. Each `job.*` span also carries `job_id` and `attempt`. The attempt is Procrastinate's current counter plus one, so the first automatic attempt is `1`. Manual requeues retain and advance that counter, so it is not an exact execution count after manual retries. The trace ID distinguishes each execution.
 
 Logs are JSON. They include trace and span IDs only when a valid span is active. Job failures also include source, job ID, attempt and outcome. Maintenance jobs have no source URL. Each polling attempt emits a summary or a source failure. The worker's retry policy supplies the same retry decision to queue scheduling, telemetry and the next-poll check.
 
@@ -215,20 +219,33 @@ Useful queries in Grafana Explore:
 - Metrics: `sum by (outcome) (news_articles_total)`, `sum by (task) (news_retries_total)`, `sum by (task) (news_dead_letters_total)`.
 - Logs: `{service_name="news-worker"} | json | outcome="dead_letter"`. Add `| source="https://example.test/article"` to inspect one source.
 - Traces: `{ resource.service.name = "news-worker" }`. Open a slow trace to compare its stage durations. Follow its link to the discovery trace.
-- Job attempts: `{ span.task = "job.fetch" && span.job_id = 123 }`. Replace `123` with the job ID. Failure logs can be found with `{service_name="news-worker"} | json | job_id="123"`.
+- Job attempts: `{ span.task = "job.ingest_article" && span.job_id = 123 }`. Replace `123` with the job ID. Failure logs can be found with `{service_name="news-worker"} | json | job_id="123"`.
 
-In the pinned LGTM 0.42.0 bundle, Grafana 13.3.2 calls span links **References**. Expand `job.fetch`, open **References**, and choose **View Linked Span**. This opens the polling trace beside the article trace. The article-to-discovery click path was verified with the saved-response replay.
+In the pinned LGTM 0.42.0 bundle, Grafana 13.3.2 calls span links **References**. Expand `job.ingest_article`, open **References**, and choose **View Linked Span**. This opens the polling trace beside the article trace. The article-to-discovery click path was verified with the saved-response replay.
 
 ### Offline stack verification
 
 Use default ports and `NEWS_FEED_URLS=http://fixtures:8000/feed NEWS_TELEMETRY_EXPORT_SECONDS=1 docker compose --profile fixtures up -d --wait --build`. The extra fixture service serves saved feed and page responses on the Docker network. It makes no publisher requests. Then run `make check-integration` and `make check-stack`.
+
+To keep existing local volumes, use the separate `news-naming-check` project and alternate ports. These commands create or reuse only that project's data.
+
+```bash
+export COMPOSE_PROJECT_NAME=news-naming-check
+export NEWS_DB_PORT=55438 NEWS_API_PORT=58008 NEWS_GRAFANA_PORT=53008 NEWS_OTLP_PORT=54318
+export NEWS_FEED_URLS=http://fixtures:8000/feed NEWS_TELEMETRY_EXPORT_SECONDS=1
+export NEWS_TEST_DATABASE_URL=postgresql://news:news@127.0.0.1:55438/news
+export NEWS_TEST_OTLP_ENDPOINT=http://127.0.0.1:54318 NEWS_TEST_GRAFANA_URL=http://127.0.0.1:53008
+docker compose --env-file /dev/null --profile fixtures up -d --wait --build
+make check-integration
+make check-stack
+```
 
 `make check-stack` runs three normal, three SIGKILL and three SIGTERM replays with telemetry enabled. It samples `anon` from each container's `memory.stat`, including the replay worker's children and health checks. It checks the CPU quota, memory caps, expected article URLs and hashes, indexing jobs, and article, pending-job and trace persistence after restarting Postgres and LGTM. Its JSON report defaults to the system temporary directory. These small-corpus checks do not establish throughput, freshness or final scale targets.
 
 
 ## Word and meaning indexes
 
-Postgres keeps the generated word index current on article writes. Each index job embeds the title followed by the body using the pinned MiniLM model. It keeps at most 256 tokens and stores 384 numbers. Word and cosine-vector reads return separate ranked lists.
+Postgres keeps the generated word index current on article writes. Each article indexing job embeds the title followed by the body using the pinned MiniLM model. It keeps at most 256 tokens and stores 384 numbers. Word and cosine-vector reads return separate ranked lists.
 
 Meaning search can miss details outside the model's 256-token window. Word search covers the full article. Longer input windows and passage vectors are [future options](components.md#known-limits).
 
@@ -248,7 +265,7 @@ The queue becomes eligible for automatic analysis after changes exceed 25 rows p
 
 Run `uv run --offline --no-sync python -m scripts.replay_indexing --verify-restart` for saved-response checks before vector writes and before acknowledgement. It uses disposable local databases, with three repetitions of normal, SIGKILL and SIGTERM for each checkpoint. The existing ingestion replay also waits for completed embeddings. Neither calls publishers.
 
-Grafana now includes indexed article outcomes and feed-to-searchable delay, measured from stored `first_seen_at`. Each index attempt gets a separate trace linked to its queued producer context and carries the native job ID and attempt. `embed` and `index` spans name its two stages. Exporter outages can lose telemetry but do not prevent writes or job completion.
+Grafana now includes indexed article outcomes and feed-to-searchable delay, measured from stored `first_seen_at`. Each article indexing attempt gets a separate trace linked to its queued producer context and carries the native job ID and attempt. `embed` and `index` spans name its two stages. Exporter outages can lose telemetry but do not prevent writes or job completion.
 
 The [embedding benchmark](benchmarks.md#step-4-embedding-capacity-gate) reached 43.0 to 43.4 articles a second with the approved replay profile, without batching. Use `NEWS_WORKER_CPUS=3 NEWS_EMBED_CONCURRENCY=3` for both Compose and the benchmark on the measured 12-core host. The 512 MiB cap stays unchanged. The worker must stay at or below half the Docker cores, so that profile needs at least six cores available. Defaults are one CPU and one inference. CI uses these same defaults without a CPU override. This establishes embedding capacity, not the final end-to-end targets.
 

@@ -20,8 +20,8 @@ class Indexing:
         self.store, self.embedder, self.index = store, embedder, index
         self.telemetry, self.utcnow = telemetry, utcnow
 
-    async def article(self, article_id: int, expected_hash: str) -> None:
-        article = await self.store.for_index(article_id)
+    async def index_article(self, article_id: int, expected_hash: str) -> None:
+        article = await self.store.load_article_for_indexing(article_id)
         if article is None or article.content_hash != expected_hash:
             return
         if article.has_embedding:
@@ -30,6 +30,8 @@ class Indexing:
         with self.telemetry.stage("embed", article.canonical_url):
             vectors = await self.embedder.embed((title + "\n" + article.text,))
         with self.telemetry.stage("index", article.canonical_url):
-            changed = await self.index.write(article_id, expected_hash, vectors[0])
+            changed = await self.index.write_embedding(
+                article_id, expected_hash, vectors[0]
+            )
         if changed:
-            self.telemetry.indexed(article.first_seen_at, self.utcnow())
+            self.telemetry.record_article_indexed(article.first_seen_at, self.utcnow())

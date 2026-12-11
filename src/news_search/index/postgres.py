@@ -37,7 +37,9 @@ class PostgresIndex:
                 "Embedding model/dimension mismatch. Stop the worker and run news index rebuild; a dimension change also needs a migration."
             )
 
-    async def write(self, article_id: int, expected_hash: str, vector: Vector) -> bool:
+    async def write_embedding(
+        self, article_id: int, expected_hash: str, vector: Vector
+    ) -> bool:
         async with self.pool.connection() as connection:
             result = await connection.execute(
                 "UPDATE articles SET embedding = %s, embedding_model = %s, embedding_dimension = %s WHERE id = %s AND content_hash = %s AND embedding IS NULL",
@@ -51,7 +53,7 @@ class PostgresIndex:
             )
             return result.rowcount == 1
 
-    async def words(self, text: str, *, limit: int) -> tuple[int, ...]:
+    async def search_words(self, text: str, *, limit: int) -> tuple[int, ...]:
         if limit < 1:
             raise ValueError("Search limit must be positive")
         async with self.pool.connection() as connection:
@@ -71,7 +73,7 @@ class PostgresIndex:
             ).fetchall()
         return tuple(cast(int, row[0]) for row in rows)
 
-    async def nearest(self, vector: Vector, *, limit: int) -> tuple[int, ...]:
+    async def search_vectors(self, vector: Vector, *, limit: int) -> tuple[int, ...]:
         if limit < 1:
             raise ValueError("Search limit must be positive")
         async with self.pool.connection() as connection:

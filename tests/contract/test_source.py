@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from news_search.collect.contract import Source
+from news_search.collect.contract import FeedParser
 from news_search.model import FeedItem
 
 FEEDS = Path(__file__).parents[1] / "fixtures/feeds"
@@ -12,7 +12,7 @@ FEED_URL = "https://example.test/feed.xml"
 DISCOVERED = datetime(2026, 12, 5, 12, tzinfo=UTC)
 
 
-def test_source_returns_article_urls_and_discovery_context(source: Source) -> None:
+def test_source_returns_article_urls_and_discovery_context(source: FeedParser) -> None:
     items = source.parse(
         (FEEDS / "two-entries.xml").read_bytes(),
         feed_url=FEED_URL,
@@ -25,8 +25,8 @@ def test_source_returns_article_urls_and_discovery_context(source: Source) -> No
     )
 
 
-@pytest.mark.parametrize("attribute", ["url", "feed_url", "first_seen_at"])
-def test_feed_items_cannot_be_changed(source: Source, attribute: str) -> None:
+@pytest.mark.parametrize("attribute", ["discovered_url", "feed_url", "first_seen_at"])
+def test_feed_items_cannot_be_changed(source: FeedParser, attribute: str) -> None:
     item = source.parse(
         (FEEDS / "two-entries.xml").read_bytes(),
         feed_url=FEED_URL,
@@ -38,7 +38,7 @@ def test_feed_items_cannot_be_changed(source: Source, attribute: str) -> None:
 
 
 def test_replaying_a_response_with_the_same_time_returns_identical_items(
-    source: Source,
+    source: FeedParser,
 ) -> None:
     content = (FEEDS / "two-entries.xml").read_bytes()
 
@@ -49,7 +49,7 @@ def test_replaying_a_response_with_the_same_time_returns_identical_items(
     assert len(replay) == 2
 
 
-def test_empty_feed_returns_no_items(source: Source) -> None:
+def test_empty_feed_returns_no_items(source: FeedParser) -> None:
     assert (
         source.parse(
             (FEEDS / "empty.xml").read_bytes(),

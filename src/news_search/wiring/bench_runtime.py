@@ -143,7 +143,7 @@ async def progress(database: AsyncConnection[tuple[object, ...]]) -> Progress:
                count(*) FILTER (WHERE status = 'todo'),
                count(*) FILTER (WHERE status IN ('doing', 'aborting')),
                count(*) FILTER (WHERE status IN ('failed', 'cancelled', 'aborted'))
-        FROM procrastinate_jobs WHERE queue_name IN ('fetch', 'index')
+        FROM procrastinate_jobs WHERE queue_name IN ('article_ingestion', 'article_indexing')
     """)
         ).fetchone(),
     )
@@ -173,9 +173,9 @@ async def verify_replay(
         await (
             await database.execute("""
         SELECT queue_name, count(*), count(DISTINCT CASE queue_name
-               WHEN 'fetch' THEN args->>'url' ELSE args->>'article_id' END),
+               WHEN 'article_ingestion' THEN args->>'url' ELSE args->>'article_id' END),
                count(*) FILTER (WHERE status = 'succeeded')
-        FROM procrastinate_jobs WHERE queue_name IN ('fetch', 'index')
+        FROM procrastinate_jobs WHERE queue_name IN ('article_ingestion', 'article_indexing')
         GROUP BY queue_name
     """)
         ).fetchall(),
@@ -186,7 +186,7 @@ async def verify_replay(
             await database.execute("""
         SELECT count(*) FROM procrastinate_jobs j JOIN articles a
           ON j.args->>'article_id' = a.id::text AND j.args->>'content_hash' = a.content_hash
-        WHERE j.queue_name = 'index' AND j.status = 'succeeded'
+        WHERE j.queue_name = 'article_indexing' AND j.status = 'succeeded'
     """)
         ).fetchone(),
     )
@@ -198,14 +198,15 @@ async def verify_replay(
     return {
         "passed": missing == unexpected == duplicates == 0
         and len(rows) == current == current_jobs == len(expected)
-        and finished_jobs == {"fetch": len(expected), "index": len(expected)},
+        and finished_jobs
+        == {"article_ingestion": len(expected), "article_indexing": len(expected)},
         "missing_urls": missing,
         "unexpected_urls": unexpected,
         "duplicate_jobs": duplicates,
         "current_vectors": current,
         "current_index_jobs": current_jobs,
-        "finished_fetch_jobs": finished_jobs.get("fetch", 0),
-        "finished_index_jobs": finished_jobs.get("index", 0),
+        "finished_fetch_jobs": finished_jobs.get("article_ingestion", 0),
+        "finished_index_jobs": finished_jobs.get("article_indexing", 0),
     }
 
 

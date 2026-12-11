@@ -10,7 +10,7 @@ from news_search.wiring.worker import open_worker
 
 async def discover(config: Config) -> None:
     async with open_worker(config) as app:
-        await app.run_worker_async(queues=["poll"], wait=False)
+        await app.run_worker_async(queues=["feed_poll"], wait=False)
 
 
 if __name__ == "__main__":

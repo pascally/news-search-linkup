@@ -6,20 +6,20 @@ Vector = tuple[float, ...]
 
 @dataclass(frozen=True)
 class FeedItem:
-    url: str
+    discovered_url: str
     feed_url: str
     first_seen_at: datetime
 
 
 @dataclass(frozen=True)
 class FetchedPage:
-    url: str
+    final_url: str
     content: bytes
 
 
 @dataclass(frozen=True)
-class FetchedFeed:
-    url: str
+class FetchResponse:
+    final_url: str
     content: bytes
     status: int
     etag: str | None
@@ -45,7 +45,7 @@ class Article:
 
 
 @dataclass(frozen=True)
-class IndexArticle:
+class ArticleForIndexing:
     id: int
     title: str | None
     text: str

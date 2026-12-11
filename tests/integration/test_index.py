@@ -21,7 +21,7 @@ from news_search.storage.migrate import migrate
 from news_search.telemetry import Telemetry
 from news_search.wiring.admin import open_admin
 from news_search.wiring.embedding import build_index
-from news_search.wiring.rebuild import rebuild
+from news_search.wiring.rebuild import prepare_embedding_rebuild
 from news_search.wiring.worker import open_worker
 from tests.contract.index_suite import check_index, check_ranked_lists
 from tests.storage_support import storing
@@ -74,15 +74,15 @@ def test_word_search_is_generated_and_vector_writes_are_conditional(
                 "https://example.test/feed",
                 datetime.now(UTC),
             )
-            assert await store.save(article, None)
+            assert await store.save_article(article, None)
             index = build_index(store.pool)
-            ids = await index.words("RUNNING satellite", limit=10)
+            ids = await index.search_words("RUNNING satellite", limit=10)
             assert len(ids) == 1
             await check_index(index, ids[0], article.content_hash)
             vector = (1.0,) + (0.0,) * 383
-            assert not await index.write(ids[0], article.content_hash, vector)
-            assert await index.nearest(vector, limit=10) == ids
-            assert await store.save(
+            assert not await index.write_embedding(ids[0], article.content_hash, vector)
+            assert await index.search_vectors(vector, limit=10) == ids
+            assert await store.save_article(
                 replace(
                     article,
                     title="Ocean tides",
@@ -91,16 +91,16 @@ def test_word_search_is_generated_and_vector_writes_are_conditional(
                 ),
                 None,
             )
-            assert await index.words("satellite", limit=10) == ()
-            assert await index.words("ocean", limit=10) == ids
-            assert await index.nearest(vector, limit=10) == ()
-            assert not await index.write(ids[0], article.content_hash, vector)
-            assert await index.write(ids[0], "b" * 64, vector)
+            assert await index.search_words("satellite", limit=10) == ()
+            assert await index.search_words("ocean", limit=10) == ids
+            assert await index.search_vectors(vector, limit=10) == ()
+            assert not await index.write_embedding(ids[0], article.content_hash, vector)
+            assert await index.write_embedding(ids[0], "b" * 64, vector)
             with psycopg.connect(database) as connection:
                 connection.execute(
                     "UPDATE articles SET title = NULL, text = 'Forests are growing.'"
                 )
-            assert await index.words("forest", limit=10) == ids
+            assert await index.search_words("forest", limit=10) == ids
             async with store.pool.connection() as connection:
                 await connection.execute("SET LOCAL enable_seqscan = off")
                 plan = await (
@@ -145,13 +145,13 @@ def test_interrupted_rebuild_recovers_pages_and_links_consumers(
 
     async def scenario() -> None:
         with pytest.raises(ConnectorException):
-            await rebuild(config)
+            await prepare_embedding_rebuild(config)
         with psycopg.connect(database) as connection:
             assert connection.execute(
-                "SELECT count(*) FROM procrastinate_jobs WHERE queue_name='index'"
+                "SELECT count(*) FROM procrastinate_jobs WHERE queue_name='article_indexing'"
             ).fetchone() == (256,)
             connection.execute("DROP TRIGGER stop_rebuild ON procrastinate_jobs")
-        assert await rebuild(config) == 260
+        assert await prepare_embedding_rebuild(config) == 260
         with psycopg.connect(database) as connection:
             assert connection.execute(
                 """
@@ -165,12 +165,12 @@ def test_interrupted_rebuild_recovers_pages_and_links_consumers(
                 "SELECT last_analyze IS NOT NULL FROM pg_stat_user_tables WHERE relid = 'procrastinate_jobs'::regclass"
             ).fetchone() == (True,)
             parents = connection.execute(
-                "SELECT args->>'traceparent' FROM procrastinate_jobs WHERE queue_name='index' AND (args->>'article_id')::bigint=260"
+                "SELECT args->>'traceparent' FROM procrastinate_jobs WHERE queue_name='article_indexing' AND (args->>'article_id')::bigint=260"
             ).fetchall()
             assert len(parents) == 1 and parents[0][0] is not None
         async with open_worker(config) as app:
             await app.run_worker_async(
-                queues=["index"], wait=False, install_signal_handlers=False
+                queues=["article_indexing"], wait=False, install_signal_handlers=False
             )
         with psycopg.connect(database) as connection:
             assert (
@@ -183,10 +183,13 @@ def test_interrupted_rebuild_recovers_pages_and_links_consumers(
                 "SELECT count(*) FROM articles WHERE embedding IS NOT NULL"
             ).fetchone() == (260,)
             assert connection.execute(
-                "SELECT count(*) FROM procrastinate_jobs WHERE queue_name='fetch' OR status='failed'"
+                "SELECT count(*) FROM procrastinate_jobs WHERE queue_name='article_ingestion' OR status='failed'"
             ).fetchone() == (0,)
         async with storing(database) as store:
-            assert len(await build_index(store.pool).words("forest", limit=300)) == 260
+            assert (
+                len(await build_index(store.pool).search_words("forest", limit=300))
+                == 260
+            )
 
     try:
         asyncio.run(scenario())
@@ -199,7 +202,7 @@ def test_interrupted_rebuild_recovers_pages_and_links_consumers(
             link.context.trace_id == producer.trace_id
             and link.context.span_id == producer.span_id
             for span in spans.get_finished_spans()
-            if span.name == "job.index"
+            if span.name == "job.index_article"
             for link in span.links
         )
     finally:
@@ -230,9 +233,9 @@ def test_title_or_body_change_reembeds_once(
                 "https://example.test/feed",
                 datetime.now(UTC),
             )
-            assert await store.save(article, None)
+            assert await store.save_article(article, None)
             await app.run_worker_async(
-                queues=["index"], wait=False, install_signal_handlers=False
+                queues=["article_indexing"], wait=False, install_signal_handlers=False
             )
             with psycopg.connect(database) as connection:
                 before = connection.execute(
@@ -243,14 +246,14 @@ def test_title_or_body_change_reembeds_once(
             changed = replace(
                 changed, content_hash=content_hash(changed.title, changed.text)
             )
-            assert await store.save(changed, None)
-            assert not await store.save(changed, None)
+            assert await store.save_article(changed, None)
+            assert not await store.save_article(changed, None)
             with psycopg.connect(database) as connection:
                 assert connection.execute(
                     "SELECT embedding FROM articles"
                 ).fetchone() == (None,)
             await app.run_worker_async(
-                queues=["index"], wait=False, install_signal_handlers=False
+                queues=["article_indexing"], wait=False, install_signal_handlers=False
             )
             with psycopg.connect(database) as connection:
                 after = connection.execute(
@@ -258,7 +261,7 @@ def test_title_or_body_change_reembeds_once(
                 ).fetchone()
                 assert after is not None and after[0] is not None and after != before
                 assert connection.execute(
-                    "SELECT count(*) FROM procrastinate_jobs WHERE queue_name='index' AND status='succeeded'"
+                    "SELECT count(*) FROM procrastinate_jobs WHERE queue_name='article_indexing' AND status='succeeded'"
                 ).fetchone() == (2,)
 
     asyncio.run(scenario())
@@ -277,21 +280,23 @@ def test_model_mismatch_has_a_remedy_and_rebuild_can_clear_it(database: str) -> 
                 "https://example.test/feed",
                 datetime.now(UTC),
             )
-            await store.save(article, None)
+            await store.save_article(article, None)
             index = build_index(store.pool)
             await index.require_model()
-            ids = await index.words("body", limit=10)
-            await index.write(ids[0], article.content_hash, (1.0,) + (0.0,) * 383)
+            ids = await index.search_words("body", limit=10)
+            await index.write_embedding(
+                ids[0], article.content_hash, (1.0,) + (0.0,) * 383
+            )
             with psycopg.connect(database) as connection:
                 connection.execute(
                     "UPDATE articles SET embedding_model = 'another-model'"
                 )
             with pytest.raises(RuntimeError, match="rebuild"):
                 await index.require_model()
-            assert await store.rebuild(None) == 1
+            assert await store.prepare_embedding_rebuild(None) == 1
             await index.require_model()
-            assert await index.nearest((1.0,) + (0.0,) * 383, limit=10) == ()
-            assert await index.words("body", limit=10) == ids
+            assert await index.search_vectors((1.0,) + (0.0,) * 383, limit=10) == ()
+            assert await index.search_words("body", limit=10) == ids
 
     asyncio.run(scenario())
 
@@ -310,7 +315,7 @@ def test_native_index_task_retries_and_rebuilds_without_fetching(database: str) 
                 "https://example.test/feed",
                 datetime.now(UTC),
             )
-            await store.save(article, None)
+            await store.save_article(article, None)
             with psycopg.connect(database) as connection:
                 connection.execute(
                     "CREATE FUNCTION reject_vector() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'injected vector failure'; END $$"
@@ -320,11 +325,13 @@ def test_native_index_task_retries_and_rebuilds_without_fetching(database: str) 
                 )
             async with open_worker(config) as app:
                 await app.run_worker_async(
-                    queues=["index"], wait=False, install_signal_handlers=False
+                    queues=["article_indexing"],
+                    wait=False,
+                    install_signal_handlers=False,
                 )
                 failed = list(
                     await app.job_manager.list_jobs_async(
-                        queue="index", status="failed"
+                        queue="article_indexing", status="failed"
                     )
                 )
                 assert len(failed) == 1
@@ -335,7 +342,9 @@ def test_native_index_task_retries_and_rebuilds_without_fetching(database: str) 
                     connection.execute("DROP TRIGGER reject_vector ON articles")
                 await app.job_manager.retry_job(failed[0])
                 await app.run_worker_async(
-                    queues=["index"], wait=False, install_signal_handlers=False
+                    queues=["article_indexing"],
+                    wait=False,
+                    install_signal_handlers=False,
                 )
                 with psycopg.connect(database) as connection:
                     before = connection.execute(
@@ -343,10 +352,12 @@ def test_native_index_task_retries_and_rebuilds_without_fetching(database: str) 
                     ).fetchone()
                     assert before is not None and before[0] is not None
                 index = build_index(store.pool)
-                assert await index.words("space", limit=10)
-                assert await store.rebuild(None) == 1
+                assert await index.search_words("space", limit=10)
+                assert await store.prepare_embedding_rebuild(None) == 1
                 await app.run_worker_async(
-                    queues=["index"], wait=False, install_signal_handlers=False
+                    queues=["article_indexing"],
+                    wait=False,
+                    install_signal_handlers=False,
                 )
                 with psycopg.connect(database) as connection:
                     assert (
@@ -356,10 +367,10 @@ def test_native_index_task_retries_and_rebuilds_without_fetching(database: str) 
                         == before
                     )
                     assert connection.execute(
-                        "SELECT count(*) FROM procrastinate_jobs WHERE queue_name='fetch'"
+                        "SELECT count(*) FROM procrastinate_jobs WHERE queue_name='article_ingestion'"
                     ).fetchone() == (0,)
                     assert connection.execute(
-                        "SELECT count(*) FROM procrastinate_jobs WHERE queue_name='index' AND status='succeeded'"
+                        "SELECT count(*) FROM procrastinate_jobs WHERE queue_name='article_indexing' AND status='succeeded'"
                     ).fetchone() == (2,)
 
     asyncio.run(scenario())
@@ -377,7 +388,7 @@ def test_ranked_candidates_respect_order_and_limit(database: str) -> None:
                     ("Ocean", "weather clouds"),
                 )
             ):
-                await store.save(
+                await store.save_article(
                     Article(
                         title,
                         body,

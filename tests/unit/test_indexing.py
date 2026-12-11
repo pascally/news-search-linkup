@@ -3,17 +3,19 @@ from collections.abc import Sequence
 from dataclasses import replace
 from datetime import UTC, datetime
 
-from news_search.model import IndexArticle
+from news_search.model import ArticleForIndexing
 from news_search.pipelines.indexing import Indexing
 from news_search.storage.articles import Store
 from news_search.telemetry import open_telemetry
 
 
 class Saved(Store):
-    def __init__(self, row: IndexArticle | None) -> None:
+    def __init__(self, row: ArticleForIndexing | None) -> None:
         self.row = row
 
-    async def for_index(self, article_id: int) -> IndexArticle | None:
+    async def load_article_for_indexing(
+        self, article_id: int
+    ) -> ArticleForIndexing | None:
         return self.row
 
 
@@ -30,21 +32,23 @@ class Writes:
     def __init__(self) -> None:
         self.saved: list[tuple[int, str]] = []
 
-    async def write(
+    async def write_embedding(
         self, article_id: int, expected_hash: str, vector: Sequence[float]
     ) -> bool:
         self.saved.append((article_id, expected_hash))
         return True
 
-    async def words(self, text: str, *, limit: int) -> tuple[int, ...]:
+    async def search_words(self, text: str, *, limit: int) -> tuple[int, ...]:
         return ()
 
-    async def nearest(self, vector: Sequence[float], *, limit: int) -> tuple[int, ...]:
+    async def search_vectors(
+        self, vector: Sequence[float], *, limit: int
+    ) -> tuple[int, ...]:
         return ()
 
 
 def test_indexing_embeds_title_before_body_and_skips_stale_or_completed_work() -> None:
-    row = IndexArticle(
+    row = ArticleForIndexing(
         1,
         "A title",
         "Body text",
@@ -65,12 +69,12 @@ def test_indexing_embeds_title_before_body_and_skips_stale_or_completed_work() -
                 telemetry=telemetry,
                 utcnow=lambda: datetime.now(UTC),
             )
-            await pipeline.article(1, "hash")
+            await pipeline.index_article(1, "hash")
             saved.row = replace(row, has_embedding=True)
-            await pipeline.article(1, "hash")
-            await pipeline.article(1, "stale")
+            await pipeline.index_article(1, "hash")
+            await pipeline.index_article(1, "stale")
             saved.row = None
-            await pipeline.article(1, "hash")
+            await pipeline.index_article(1, "hash")
 
     asyncio.run(scenario())
     assert embedder.inputs == [("A title\nBody text",)]

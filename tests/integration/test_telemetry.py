@@ -68,7 +68,7 @@ def test_telemetry_backend_has_metrics_linked_traces_and_source_logs(
         retry_attempts=2,
         retry_base_seconds=0.01,
         retry_max_seconds=0.02,
-        fetch=replace(defaults.fetch, min_delay_seconds=0.001),
+        fetch_limits=replace(defaults.fetch_limits, min_delay_seconds=0.001),
         telemetry_export_seconds=1,
         otlp_endpoint=os.environ.get(
             "NEWS_TEST_OTLP_ENDPOINT", "http://localhost:4318"
@@ -78,7 +78,7 @@ def test_telemetry_backend_has_metrics_linked_traces_and_source_logs(
     def done() -> bool:
         with psycopg.connect(database) as connection:
             return connection.execute(
-                "SELECT (SELECT count(*) FROM articles) = 1 AND (SELECT count(*) FROM procrastinate_jobs WHERE queue_name = 'fetch' AND status = 'failed') = 1"
+                "SELECT (SELECT count(*) FROM articles) = 1 AND (SELECT count(*) FROM procrastinate_jobs WHERE queue_name = 'article_ingestion' AND status = 'failed') = 1"
             ).fetchone() == (True,)
 
     async def run() -> None:
@@ -86,18 +86,20 @@ def test_telemetry_backend_has_metrics_linked_traces_and_source_logs(
         async with open_worker(config) as app:
             await consume_until(app, done)
             await app.run_worker_async(
-                queues=["index"], wait=False, install_signal_handlers=False
+                queues=["article_indexing"], wait=False, install_signal_handlers=False
             )
             good = next(
                 job
-                for job in await app.job_manager.list_jobs_async(queue="fetch")
+                for job in await app.job_manager.list_jobs_async(
+                    queue="article_ingestion"
+                )
                 if str(job.task_kwargs["url"]).endswith("/good")
             )
-            repeated = await app.configure_task("fetch", queue="fetch").defer_async(
-                **good.task_kwargs
-            )
+            repeated = await app.configure_task(
+                "ingest_article", queue="article_ingestion"
+            ).defer_async(**good.task_kwargs)
             await app.run_worker_async(
-                queues=["fetch"], wait=False, install_signal_handlers=False
+                queues=["article_ingestion"], wait=False, install_signal_handlers=False
             )
             assert (
                 next(iter(await app.job_manager.list_jobs_async(id=repeated))).status
@@ -107,16 +109,16 @@ def test_telemetry_backend_has_metrics_linked_traces_and_source_logs(
     asyncio.run(run())
     with psycopg.connect(database) as connection:
         index_parent = connection.execute(
-            "SELECT args->>'traceparent' FROM procrastinate_jobs WHERE queue_name = 'index'"
+            "SELECT args->>'traceparent' FROM procrastinate_jobs WHERE queue_name = 'article_indexing'"
         ).fetchone()
         fetch_parent = connection.execute(
-            "SELECT args->>'traceparent' FROM procrastinate_jobs WHERE queue_name = 'fetch' AND args->>'url' LIKE '%/good'"
+            "SELECT args->>'traceparent' FROM procrastinate_jobs WHERE queue_name = 'article_ingestion' AND args->>'url' LIKE '%/good'"
         ).fetchone()
         failed_row = connection.execute(
-            "SELECT id FROM procrastinate_jobs WHERE queue_name = 'fetch' AND status = 'failed'"
+            "SELECT id FROM procrastinate_jobs WHERE queue_name = 'article_ingestion' AND status = 'failed'"
         ).fetchone()
         index_row = connection.execute(
-            "SELECT id FROM procrastinate_jobs WHERE queue_name='index'"
+            "SELECT id FROM procrastinate_jobs WHERE queue_name='article_indexing'"
         ).fetchone()
     assert (
         index_parent is not None
@@ -153,7 +155,7 @@ def test_telemetry_backend_has_metrics_linked_traces_and_source_logs(
                             for span in scope["spans"]
                         ]
                         # The trace can be visible before every span has arrived.
-                        if not {"job.fetch", "fetch", "extract", "store"} <= {
+                        if not {"job.ingest_article", "fetch", "extract", "store"} <= {
                             span["name"] for span in spans
                         } or not (
                             "trace_id" in logs.text and "dead_letter" in logs.text
@@ -161,7 +163,9 @@ def test_telemetry_backend_has_metrics_linked_traces_and_source_logs(
                             await asyncio.sleep(0.5)
                             continue
                         consumer = next(
-                            span for span in spans if span["name"] == "job.fetch"
+                            span
+                            for span in spans
+                            if span["name"] == "job.ingest_article"
                         )
                         assert not consumer.get("parentSpanId")
                         assert (
@@ -236,7 +240,7 @@ def test_telemetry_backend_has_metrics_linked_traces_and_source_logs(
                                 for scope in batch["scopeSpans"]
                                 for span in scope["spans"]
                             ]
-                            if not {"job.index", "embed", "index"} <= {
+                            if not {"job.index_article", "embed", "index"} <= {
                                 span["name"] for span in indexed_spans
                             }:
                                 await asyncio.sleep(0.5)
@@ -244,7 +248,7 @@ def test_telemetry_backend_has_metrics_linked_traces_and_source_logs(
                             indexed_root = next(
                                 span
                                 for span in indexed_spans
-                                if span["name"] == "job.index"
+                                if span["name"] == "job.index_article"
                             )
                             assert (
                                 base64.b64decode(
@@ -294,7 +298,7 @@ def test_telemetry_backend_has_metrics_linked_traces_and_source_logs(
                                         for batch in response.json()["batches"]
                                         for scope in batch["scopeSpans"]
                                         for span in scope["spans"]
-                                        if span["name"] == "job.fetch"
+                                        if span["name"] == "job.ingest_article"
                                     ),
                                     None,
                                 )
@@ -371,7 +375,7 @@ def test_unavailable_exporter_does_not_stop_ingestion(
         feed_urls=("https://example.test/feed",),
         otlp_endpoint="http://127.0.0.1:1",
         telemetry_export_seconds=1,
-        fetch=replace(defaults.fetch, min_delay_seconds=0.001),
+        fetch_limits=replace(defaults.fetch_limits, min_delay_seconds=0.001),
     )
 
     async def run() -> None:
@@ -380,19 +384,19 @@ def test_unavailable_exporter_does_not_stop_ingestion(
             def done() -> bool:
                 with psycopg.connect(database) as connection:
                     return connection.execute(
-                        "SELECT count(*) FROM procrastinate_jobs WHERE queue_name = 'fetch' AND status = 'succeeded'"
+                        "SELECT count(*) FROM procrastinate_jobs WHERE queue_name = 'article_ingestion' AND status = 'succeeded'"
                     ).fetchone() == (2,)
 
             await consume_until(app, done)
             await app.run_worker_async(
-                queues=["index"], wait=False, install_signal_handlers=False
+                queues=["article_indexing"], wait=False, install_signal_handlers=False
             )
             with psycopg.connect(database) as connection:
                 assert connection.execute(
                     "SELECT count(*) FROM articles WHERE embedding IS NOT NULL"
                 ).fetchone() == (1,)
                 assert connection.execute(
-                    "SELECT count(*) FROM procrastinate_jobs WHERE queue_name='index' AND status='succeeded'"
+                    "SELECT count(*) FROM procrastinate_jobs WHERE queue_name='article_indexing' AND status='succeeded'"
                 ).fetchone() == (1,)
 
     asyncio.run(run())

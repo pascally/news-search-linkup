@@ -132,7 +132,7 @@ def test_extraction_uses_library_metadata_and_text_hash(
     document.url = "ftp://invalid.example/story"
     untitled = extract(page)
     assert untitled.title is None
-    assert untitled.canonical_url == page.url
+    assert untitled.canonical_url == page.final_url
     document.text = " \n "
     with pytest.raises(ExtractionError, match="text"):
         extract(page)

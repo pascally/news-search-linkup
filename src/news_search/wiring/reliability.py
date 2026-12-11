@@ -87,7 +87,7 @@ def is_retryable(exception: BaseException) -> bool:
     )
 
 
-async def retain_cancelled_job(
+async def translate_job_cancellation(
     call_next: Callable[[], Awaitable[object]], context: JobContext, worker: Worker
 ) -> object:
     try:
@@ -146,7 +146,7 @@ class RetryPolicy(BaseRetryStrategy):
         return is_retryable(exception) and not is_last_attempt(job, self.max_attempts)
 
 
-async def recover_jobs(
+async def recover_stalled_jobs(
     app: App,
     *,
     max_attempts: int,
@@ -158,13 +158,18 @@ async def recover_jobs(
         seconds_since_heartbeat=stalled_seconds
     )
     for job in stalled:
-        if job.queue not in {"poll", "fetch", "index", "maintenance"}:
+        if job.queue not in {
+            "feed_poll",
+            "article_ingestion",
+            "article_indexing",
+            "maintenance",
+        }:
             continue
         source = job_source(job)
         attempt = job_attempt(job)
         if is_last_attempt(job, max_attempts):
             await app.job_manager.finish_job(job, Status.FAILED, delete_job=False)
-            telemetry.failure(
+            telemetry.record_job_failure(
                 job.task_name,
                 source,
                 will_retry=False,
@@ -176,7 +181,7 @@ async def recover_jobs(
             )
             continue
         await app.job_manager.retry_job(job)
-        telemetry.failure(
+        telemetry.record_job_failure(
             job.task_name,
             source,
             will_retry=True,

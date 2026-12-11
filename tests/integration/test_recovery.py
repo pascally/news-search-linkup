@@ -13,9 +13,9 @@ import pytest
 from procrastinate import App, PsycopgConnector
 
 from news_search.config import load_config
-from news_search.model import FeedItem, FetchedFeed
+from news_search.model import FeedItem, FetchResponse
 from news_search.storage.migrate import migrate
-from news_search.storage.queue import Queue
+from news_search.storage.queue import JobQueue
 from news_search.wiring.worker import open_worker
 from tests.extraction_support import PAGES
 from tests.reliability_support import consume_until
@@ -67,20 +67,20 @@ def test_failed_jobs_retry_natively_with_context_and_healthy_progress(
         retry_attempts=3,
         retry_base_seconds=0.02,
         retry_max_seconds=0.04,
-        fetch=replace(load_config({}).fetch, min_delay_seconds=0.001),
+        fetch_limits=replace(load_config({}).fetch_limits, min_delay_seconds=0.001),
     )
 
     def finished() -> bool:
         with psycopg.connect(database) as connection:
             return connection.execute(
-                "SELECT (SELECT count(*) FROM procrastinate_jobs WHERE queue_name = 'fetch' AND status = 'failed') = 1 AND (SELECT count(*) FROM articles) = 1"
+                "SELECT (SELECT count(*) FROM procrastinate_jobs WHERE queue_name = 'article_ingestion' AND status = 'failed') = 1 AND (SELECT count(*) FROM articles) = 1"
             ).fetchone() == (True,)
 
     async def run() -> int:
         async with storing(database) as store:
-            await store.discover(
+            await store.record_discoveries(
                 FEED,
-                FetchedFeed(FEED, b"", 200, None, None),
+                FetchResponse(FEED, b"", 200, None, None),
                 (FeedItem(BAD, FEED, NOW),),
                 TRACE,
             )
@@ -171,7 +171,7 @@ def test_failed_jobs_retry_natively_with_context_and_healthy_progress(
             (job_id,),
         ).fetchone() == (2,)
         assert connection.execute(
-            "SELECT count(*) FROM procrastinate_jobs WHERE queue_name = 'index'"
+            "SELECT count(*) FROM procrastinate_jobs WHERE queue_name = 'article_indexing'"
         ).fetchone() == (1,)
 
 
@@ -184,26 +184,28 @@ def test_startup_recovers_stalled_jobs_and_coalesces_the_next_poll(
     async def run() -> None:
         app = App(connector=PsycopgConnector(conninfo=database))
         async with app.open_async():
-            queue = Queue(app)
+            queue = JobQueue(app)
             # The worker clock can be ahead of the database clock.
             with monkeypatch.context() as clock:
                 clock.setattr(
                     "procrastinate.utils.utcnow",
                     lambda: datetime.now(UTC) + timedelta(seconds=5),
                 )
-                await queue.poll(FEED)
+                await queue.enqueue_feed_poll(FEED)
             dead_worker = await app.job_manager.register_worker()
             stalled = await app.job_manager.fetch_job(
-                queues=["poll"], worker_id=dead_worker
+                queues=["feed_poll"], worker_id=dead_worker
             )
             assert stalled is not None
-            await queue.poll(FEED, delay=300)
-            await app.configure_task("fetch", queue="fetch").defer_async(
+            await queue.enqueue_feed_poll(FEED, delay=300)
+            await app.configure_task(
+                "ingest_article", queue="article_ingestion"
+            ).defer_async(
                 url=BAD, feed_url=FEED, first_seen_at=NOW.isoformat(), traceparent=TRACE
             )
             live_worker = await app.job_manager.register_worker()
             live = await app.job_manager.fetch_job(
-                queues=["fetch"], worker_id=live_worker
+                queues=["article_ingestion"], worker_id=live_worker
             )
             assert live is not None
             with psycopg.connect(database) as connection:
@@ -216,7 +218,9 @@ def test_startup_recovers_stalled_jobs_and_coalesces_the_next_poll(
             jobs = list(await current.job_manager.list_jobs_async(id=stalled.id))
             assert jobs[0].status == "failed" and jobs[0].attempts == 1
             pending = list(
-                await current.job_manager.list_jobs_async(queue="poll", status="todo")
+                await current.job_manager.list_jobs_async(
+                    queue="feed_poll", status="todo"
+                )
             )
             assert len(pending) == 1 and pending[0].id != stalled.id
             assert (
@@ -225,7 +229,7 @@ def test_startup_recovers_stalled_jobs_and_coalesces_the_next_poll(
             )
             cancelled = list(
                 await current.job_manager.list_jobs_async(
-                    queue="poll", status="cancelled"
+                    queue="feed_poll", status="cancelled"
                 )
             )
             assert len(cancelled) == 0
@@ -287,12 +291,16 @@ def test_maintenance_task_recovers_stalls_and_applies_the_attempt_limit(
             retry_attempts=attempt_limit,
         )
         async with open_worker(config) as app:
-            job_id = await app.configure_task("fetch", queue="fetch").defer_async(
+            job_id = await app.configure_task(
+                "ingest_article", queue="article_ingestion"
+            ).defer_async(
                 url=BAD, feed_url=FEED, first_seen_at=NOW.isoformat(), traceparent=TRACE
             )
             dead = await app.job_manager.register_worker()
             assert (
-                await app.job_manager.fetch_job(queues=["fetch"], worker_id=dead)
+                await app.job_manager.fetch_job(
+                    queues=["article_ingestion"], worker_id=dead
+                )
                 is not None
             )
             with psycopg.connect(database) as connection:
@@ -300,7 +308,9 @@ def test_maintenance_task_recovers_stalls_and_applies_the_attempt_limit(
                     "UPDATE procrastinate_workers SET last_heartbeat = now() - interval '120 seconds' WHERE id = %s",
                     (dead,),
                 )
-            recovery_id = await app.configure_task("recover").defer_async(timestamp=0)
+            recovery_id = await app.configure_task("recover_stalled_jobs").defer_async(
+                timestamp=0
+            )
             await app.run_worker_async(
                 queues=["maintenance"],
                 concurrency=1,
@@ -345,7 +355,7 @@ def test_grace_timeout_requeues_an_unfinished_job(
         )
         async with open_worker(config) as app:
             started = asyncio.Event()
-            retry = app.tasks["fetch"].retry_strategy
+            retry = app.tasks["ingest_article"].retry_strategy
             assert retry is not None
 
             @app.task(name="held", queue="held", retry=retry)
@@ -398,7 +408,7 @@ def test_failed_poll_retries_before_scheduling_its_next_cycle(
         retry_attempts=3,
         retry_base_seconds=0.01,
         retry_max_seconds=0.02,
-        fetch=replace(load_config({}).fetch, min_delay_seconds=0.001),
+        fetch_limits=replace(load_config({}).fetch_limits, min_delay_seconds=0.001),
     )
 
     async def run() -> None:
@@ -407,16 +417,18 @@ def test_failed_poll_retries_before_scheduling_its_next_cycle(
             def failed() -> bool:
                 with psycopg.connect(database) as connection:
                     return connection.execute(
-                        "SELECT count(*) FROM procrastinate_jobs WHERE queue_name = 'poll' AND status = 'failed'"
+                        "SELECT count(*) FROM procrastinate_jobs WHERE queue_name = 'feed_poll' AND status = 'failed'"
                     ).fetchone() == (1,)
 
             await consume_until(app, failed)
             failed_jobs = list(
-                await app.job_manager.list_jobs_async(queue="poll", status="failed")
+                await app.job_manager.list_jobs_async(
+                    queue="feed_poll", status="failed"
+                )
             )
             assert len(failed_jobs) == 1 and failed_jobs[0].attempts == 3
             pending = list(
-                await app.job_manager.list_jobs_async(queue="poll", status="todo")
+                await app.job_manager.list_jobs_async(queue="feed_poll", status="todo")
             )
             assert (
                 len(pending) == 1
@@ -458,16 +470,20 @@ def test_maintenance_is_claimed_before_an_older_article_backlog(database: str) -
         config = replace(load_config({}), database_url=database, feed_urls=(FEED,))
         async with open_worker(config) as app:
             for number in range(8):
-                await app.configure_task("fetch", queue="fetch").defer_async(
+                await app.configure_task(
+                    "ingest_article", queue="article_ingestion"
+                ).defer_async(
                     url=f"https://site{number}.test/article",
                     feed_url=FEED,
                     first_seen_at=NOW.isoformat(),
                     traceparent=TRACE,
                 )
-            recovery_id = await app.configure_task("recover").defer_async(timestamp=0)
+            recovery_id = await app.configure_task("recover_stalled_jobs").defer_async(
+                timestamp=0
+            )
             worker_id = await app.job_manager.register_worker()
             claimed = await app.job_manager.fetch_job(
-                queues=["fetch", "maintenance"], worker_id=worker_id
+                queues=["article_ingestion", "maintenance"], worker_id=worker_id
             )
             assert claimed is not None and claimed.id == recovery_id
 

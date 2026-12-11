@@ -9,14 +9,15 @@ from time import monotonic
 from procrastinate import App, JobContext, PsycopgConnector
 from procrastinate.worker import Worker
 
-from news_search.collect.rss import RssSource
+from news_search.collect.rss import RssFeedParser
 from news_search.config import Config
 from news_search.pipelines.indexing import Indexing
 from news_search.pipelines.ingest import Ingest
 from news_search.storage.articles import Store
 from news_search.storage.migrate import options, require_schema
-from news_search.storage.queue import RECOVERY_PRIORITY, Queue, feed_item
+from news_search.storage.queue import RECOVERY_PRIORITY, JobQueue, feed_item
 from news_search.telemetry import Telemetry, open_telemetry
+from news_search.wiring import reliability
 from news_search.wiring.database import configure_connection
 from news_search.wiring.embedding import build_embedder, build_index
 from news_search.wiring.ingest import build_extractor, open_fetcher
@@ -24,8 +25,7 @@ from news_search.wiring.reliability import (
     RetryPolicy,
     job_attempt,
     job_source,
-    recover_jobs,
-    retain_cancelled_job,
+    translate_job_cancellation,
 )
 
 
@@ -43,10 +43,15 @@ async def open_worker(config: Config) -> AsyncIterator[App]:
     app = App(
         connector=connector,
         worker_defaults={
-            "queues": ["poll", "fetch", "index", "maintenance"],
+            "queues": [
+                "feed_poll",
+                "article_ingestion",
+                "article_indexing",
+                "maintenance",
+            ],
             "concurrency": config.worker_concurrency,
             "delete_jobs": "never",
-            "worker_middleware": [retain_cancelled_job],
+            "worker_middleware": [translate_job_cancellation],
             "update_heartbeat_interval": min(10, config.stalled_seconds / 3),
             "stalled_worker_timeout": config.stalled_seconds,
         },
@@ -71,7 +76,7 @@ async def _open_worker(
         source = job_source(context.job)
         attempt = job_attempt(context.job)
         parent = context.job.task_kwargs.get("traceparent")
-        with telemetry.consume(
+        with telemetry.job_span(
             "job." + task,
             source,
             parent if isinstance(parent, str) else None,
@@ -81,7 +86,7 @@ async def _open_worker(
             try:
                 return await call_next()
             except BaseException as exc:
-                telemetry.failure(
+                telemetry.record_job_failure(
                     task,
                     source,
                     will_retry=retry.will_retry(exception=exc, job=context.job),
@@ -90,14 +95,14 @@ async def _open_worker(
                 )
                 raise
 
-    app.worker_defaults["worker_middleware"] = [observe_job, retain_cancelled_job]
+    app.worker_defaults["worker_middleware"] = [observe_job, translate_job_cancellation]
     async with (
         app.open_async(),
         open_fetcher(
-            config.fetch, logger, user_agent=config.fetch_user_agent
+            config.fetch_limits, logger, user_agent=config.fetch_user_agent
         ) as fetcher,
     ):
-        queue = Queue(app)
+        queue = JobQueue(app)
         store = Store(connector.pool, app)
         index_store = build_index(connector.pool)
         await index_store.require_model()
@@ -121,12 +126,11 @@ async def _open_worker(
             cap=config.retry_max_seconds,
             random=random,
             utcnow=lambda: datetime.now(UTC),
-            retry_after=fetcher.retry_after_seconds,
+            retry_after=fetcher.remaining_site_pause_seconds,
         )
         ingest = Ingest(
-            source=RssSource(logger),
+            feed_parser=RssFeedParser(logger),
             fetcher=fetcher,
-            fetch_feed=fetcher.fetch_feed,
             extract=build_extractor(config.extract_concurrency, logger),
             store=store,
             utcnow=lambda: datetime.now(UTC),
@@ -137,19 +141,19 @@ async def _open_worker(
         async def schedule_next_poll(feed_url: str, started: float) -> None:
             # A temporary retry must finish before a successor takes its queueing lock.
             remaining_delay = max(0, config.poll_seconds - (monotonic() - started))
-            await queue.poll(
+            await queue.enqueue_feed_poll(
                 feed_url, delay=remaining_delay, traceparent=telemetry.traceparent()
             )
 
-        @app.task(name="poll", queue="poll", retry=retry, pass_context=True)
-        async def poll(
+        @app.task(name="poll_feed", queue="feed_poll", retry=retry, pass_context=True)
+        async def poll_feed(
             context: JobContext, feed_url: str, traceparent: str | None = None
         ) -> None:
             if feed_url not in config.feed_urls:
                 return
             started = monotonic()
             try:
-                await ingest.poll(feed_url)
+                await ingest.poll_feed(feed_url)
             except Exception as exc:
                 if not retry.will_retry(exception=exc, job=context.job):
                     await schedule_next_poll(feed_url, started)
@@ -157,30 +161,32 @@ async def _open_worker(
             else:
                 await schedule_next_poll(feed_url, started)
 
-        @app.task(name="fetch", queue="fetch", retry=retry)
-        async def fetch(
+        @app.task(name="ingest_article", queue="article_ingestion", retry=retry)
+        async def ingest_article(
             url: str, feed_url: str, first_seen_at: str, traceparent: str | None
         ) -> None:
-            await ingest.article(feed_item(url, feed_url, first_seen_at))
+            await ingest.ingest_article(feed_item(url, feed_url, first_seen_at))
 
-        @app.task(name="index", queue="index", retry=retry)
-        async def index(
+        @app.task(name="index_article", queue="article_indexing", retry=retry)
+        async def index_article(
             article_id: int, content_hash: str, traceparent: str | None = None
         ) -> None:
-            await indexing.article(article_id, content_hash)
+            await indexing.index_article(article_id, content_hash)
 
         @app.periodic(cron="* * * * *", task_kwargs={"traceparent": None})
         @app.task(
-            name="recover",
+            name="recover_stalled_jobs",
             queue="maintenance",
             priority=RECOVERY_PRIORITY,
-            queueing_lock="maintenance:recover",
-            lock="maintenance:recover",
+            queueing_lock="maintenance:recover_stalled_jobs",
+            lock="maintenance:recover_stalled_jobs",
             lock_mode="mutex",
             retry=retry,
         )
-        async def recover(timestamp: int, traceparent: str | None = None) -> None:
-            await recover_jobs(
+        async def recover_stalled_jobs(
+            timestamp: int, traceparent: str | None = None
+        ) -> None:
+            await reliability.recover_stalled_jobs(
                 app,
                 max_attempts=max_attempts,
                 stalled_seconds=config.stalled_seconds,
@@ -189,7 +195,7 @@ async def _open_worker(
             )
 
         with telemetry.stage("worker.startup", None):
-            await recover_jobs(
+            await reliability.recover_stalled_jobs(
                 app,
                 max_attempts=max_attempts,
                 stalled_seconds=config.stalled_seconds,
@@ -197,7 +203,9 @@ async def _open_worker(
                 telemetry=telemetry,
             )
             for feed_url in config.feed_urls:
-                await queue.poll(feed_url, traceparent=telemetry.traceparent())
+                await queue.enqueue_feed_poll(
+                    feed_url, traceparent=telemetry.traceparent()
+                )
         yield
 
 

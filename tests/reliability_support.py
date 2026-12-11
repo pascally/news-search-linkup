@@ -9,7 +9,7 @@ from procrastinate.worker import Worker
 async def consume_until(app: App, condition: Callable[[], bool]) -> None:
     worker = Worker(
         app=app,
-        queues=["poll", "fetch", "maintenance"],
+        queues=["feed_poll", "article_ingestion", "maintenance"],
         concurrency=2,
         install_signal_handlers=False,
         fetch_job_polling_interval=0.01,

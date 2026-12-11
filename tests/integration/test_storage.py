@@ -7,7 +7,7 @@ import pytest
 from procrastinate.exceptions import ConnectorException
 from psycopg.rows import dict_row
 
-from news_search.model import Article, FeedItem, FetchedFeed
+from news_search.model import Article, FeedItem, FetchResponse
 from news_search.storage.migrate import migrate, require_schema
 from tests.storage_support import storing
 
@@ -48,24 +48,24 @@ def test_discoveries_and_validators_commit_with_fetch_jobs(database: str) -> Non
 
     async def run() -> None:
         async with storing(database) as store:
-            response = FetchedFeed(FEED, b"<rss/>", 200, "v1", "yesterday")
+            response = FetchResponse(FEED, b"<rss/>", 200, "v1", "yesterday")
             await asyncio.gather(
                 *(
-                    store.discover(FEED, response, (ITEM, ITEM), "trace")
+                    store.record_discoveries(FEED, response, (ITEM, ITEM), "trace")
                     for _ in range(5)
                 )
             )
-            later = FeedItem(ITEM.url, FEED, NOW + timedelta(hours=1))
-            await store.discover(FEED, response, (later,), "other")
-            assert await store.validators(FEED) == ("v1", "yesterday")
+            later = FeedItem(ITEM.discovered_url, FEED, NOW + timedelta(hours=1))
+            await store.record_discoveries(FEED, response, (later,), "other")
+            assert await store.load_feed_validators(FEED) == ("v1", "yesterday")
             with psycopg.connect(database, row_factory=dict_row) as connection:
                 rows = connection.execute("SELECT * FROM discoveries").fetchall()
                 assert len(rows) == 1 and rows[0]["first_seen_at"] == NOW
                 jobs = connection.execute("SELECT * FROM procrastinate_jobs").fetchall()
                 assert len(jobs) == 1
-                assert jobs[0]["queue_name"] == "fetch"
+                assert jobs[0]["queue_name"] == "article_ingestion"
                 assert jobs[0]["args"] == dict(
-                    url=ITEM.url,
+                    url=ITEM.discovered_url,
                     feed_url=FEED,
                     first_seen_at=NOW.isoformat(),
                     traceparent="trace",
@@ -87,11 +87,11 @@ def test_discovery_rollback_also_rolls_back_jobs_and_validators(database: str) -
     async def run() -> None:
         async with storing(database) as store:
             with pytest.raises(ConnectorException) as failure:
-                await store.discover(
-                    FEED, FetchedFeed(FEED, b"", 200, "v2", None), (ITEM,), None
+                await store.record_discoveries(
+                    FEED, FetchResponse(FEED, b"", 200, "v2", None), (ITEM,), None
                 )
             assert "injected" in str(failure.value.__cause__)
-            assert await store.validators(FEED) == (None, None)
+            assert await store.load_feed_validators(FEED) == (None, None)
             with psycopg.connect(database) as connection:
                 assert connection.execute(
                     "SELECT count(*) FROM discoveries"
@@ -108,7 +108,7 @@ def test_article_change_detection_and_concurrent_repeated_delivery(
     async def run() -> None:
         async with storing(database) as store:
             outcomes = await asyncio.gather(
-                *(store.save(ARTICLE, "trace") for _ in range(5))
+                *(store.save_article(ARTICLE, "trace") for _ in range(5))
             )
             assert outcomes.count(True) == 1
             changed = Article(
@@ -119,8 +119,8 @@ def test_article_change_detection_and_concurrent_repeated_delivery(
                 FEED,
                 NOW + timedelta(days=1),
             )
-            assert await store.save(changed, "new-trace")
-            assert not await store.save(changed, None)
+            assert await store.save_article(changed, "new-trace")
+            assert not await store.save_article(changed, None)
             earlier = Article(
                 changed.title,
                 changed.text,
@@ -129,7 +129,7 @@ def test_article_change_detection_and_concurrent_repeated_delivery(
                 FEED,
                 NOW - timedelta(hours=1),
             )
-            assert not await store.save(earlier, None)
+            assert not await store.save_article(earlier, None)
             with psycopg.connect(database, row_factory=dict_row) as connection:
                 rows = connection.execute("SELECT * FROM articles").fetchall()
                 assert len(rows) == 1
@@ -142,7 +142,10 @@ def test_article_change_detection_and_concurrent_repeated_delivery(
                 jobs = connection.execute(
                     "SELECT * FROM procrastinate_jobs ORDER BY id"
                 ).fetchall()
-                assert [job["queue_name"] for job in jobs] == ["index", "index"]
+                assert [job["queue_name"] for job in jobs] == [
+                    "article_indexing",
+                    "article_indexing",
+                ]
                 assert [job["args"] for job in jobs] == [
                     dict(
                         article_id=row["id"], content_hash="a" * 64, traceparent="trace"
@@ -171,7 +174,7 @@ def test_article_rolls_back_when_index_job_cannot_be_saved(database: str) -> Non
     async def run() -> None:
         async with storing(database) as store:
             with pytest.raises(ConnectorException) as failure:
-                await store.save(ARTICLE, None)
+                await store.save_article(ARTICLE, None)
             assert "injected" in str(failure.value.__cause__)
             with psycopg.connect(database) as connection:
                 assert connection.execute(
@@ -191,8 +194,8 @@ def test_old_fetch_delivery_cannot_overwrite_a_later_canonical_article(
             second = FeedItem(
                 "https://example.test/other-url", FEED, NOW + timedelta(hours=1)
             )
-            await store.discover(
-                FEED, FetchedFeed(FEED, b"", 200, None, None), (ITEM, second), None
+            await store.record_discoveries(
+                FEED, FetchResponse(FEED, b"", 200, None, None), (ITEM, second), None
             )
             changed = Article(
                 "Updated",
@@ -202,15 +205,21 @@ def test_old_fetch_delivery_cannot_overwrite_a_later_canonical_article(
                 FEED,
                 second.first_seen_at,
             )
-            assert await store.save(ARTICLE, None, discovered_url=ITEM.url)
-            assert await store.save(changed, None, discovered_url=second.url)
-            assert not await store.save(ARTICLE, None, discovered_url=ITEM.url)
+            assert await store.save_article(
+                ARTICLE, None, discovered_url=ITEM.discovered_url
+            )
+            assert await store.save_article(
+                changed, None, discovered_url=second.discovered_url
+            )
+            assert not await store.save_article(
+                ARTICLE, None, discovered_url=ITEM.discovered_url
+            )
             with psycopg.connect(database) as connection:
                 assert connection.execute(
                     "SELECT text, first_seen_at FROM articles"
                 ).fetchone() == ("New text", NOW)
                 assert connection.execute(
-                    "SELECT count(*) FROM procrastinate_jobs WHERE queue_name = 'index'"
+                    "SELECT count(*) FROM procrastinate_jobs WHERE queue_name = 'article_indexing'"
                 ).fetchone() == (2,)
 
     asyncio.run(run())
@@ -224,8 +233,8 @@ def test_overlapping_polls_preserve_the_earliest_observation(
 
     async def run() -> None:
         async with storing(database) as store:
-            response = FetchedFeed(FEED, b"", 200, None, None)
-            later = FeedItem(ITEM.url, FEED, NOW + timedelta(minutes=1))
+            response = FetchResponse(FEED, b"", 200, None, None)
+            later = FeedItem(ITEM.discovered_url, FEED, NOW + timedelta(minutes=1))
             late_article = Article(
                 ARTICLE.title,
                 ARTICLE.text,
@@ -234,12 +243,16 @@ def test_overlapping_polls_preserve_the_earliest_observation(
                 FEED,
                 later.first_seen_at,
             )
-            await store.discover(FEED, response, (later,), None)
+            await store.record_discoveries(FEED, response, (later,), None)
             if already_stored:
-                await store.save(late_article, None, discovered_url=ITEM.url)
-            await store.discover(FEED, response, (ITEM,), None)
+                await store.save_article(
+                    late_article, None, discovered_url=ITEM.discovered_url
+                )
+            await store.record_discoveries(FEED, response, (ITEM,), None)
             if not already_stored:
-                await store.save(late_article, None, discovered_url=ITEM.url)
+                await store.save_article(
+                    late_article, None, discovered_url=ITEM.discovered_url
+                )
             with psycopg.connect(database) as connection:
                 assert connection.execute(
                     "SELECT first_seen_at FROM discoveries"
@@ -248,10 +261,10 @@ def test_overlapping_polls_preserve_the_earliest_observation(
                     "SELECT first_seen_at FROM articles"
                 ).fetchone() == (NOW,)
                 assert connection.execute(
-                    "SELECT count(*) FROM procrastinate_jobs WHERE queue_name = 'fetch'"
+                    "SELECT count(*) FROM procrastinate_jobs WHERE queue_name = 'article_ingestion'"
                 ).fetchone() == (1,)
                 assert connection.execute(
-                    "SELECT count(*) FROM procrastinate_jobs WHERE queue_name = 'index'"
+                    "SELECT count(*) FROM procrastinate_jobs WHERE queue_name = 'article_indexing'"
                 ).fetchone() == (1,)
 
     asyncio.run(run())
@@ -264,10 +277,10 @@ def test_poll_and_article_storage_take_locks_without_a_cycle(database: str) -> N
         async with storing(database, db_timeout_seconds=5) as store:
             first = FeedItem("https://a.test/story", FEED, NOW)
             second = FeedItem("https://b.test/story", FEED, NOW)
-            response = FetchedFeed(FEED, b"", 200, None, None)
-            await store.discover(FEED, response, (first, second), None)
-            await store.save(ARTICLE, None, discovered_url=first.url)
-            earlier = FeedItem(first.url, FEED, NOW - timedelta(minutes=1))
+            response = FetchResponse(FEED, b"", 200, None, None)
+            await store.record_discoveries(FEED, response, (first, second), None)
+            await store.save_article(ARTICLE, None, discovered_url=first.discovered_url)
+            earlier = FeedItem(first.discovered_url, FEED, NOW - timedelta(minutes=1))
             changed = Article(
                 "Updated", "New text", ARTICLE.canonical_url, "b" * 64, FEED, NOW
             )
@@ -290,11 +303,15 @@ def test_poll_and_article_storage_take_locks_without_a_cycle(database: str) -> N
                 async with await psycopg.AsyncConnection.connect(database) as barrier:
                     await barrier.execute("SELECT id FROM articles FOR UPDATE")
                     poll = asyncio.create_task(
-                        store.discover(FEED, response, (earlier, second), None)
+                        store.record_discoveries(
+                            FEED, response, (earlier, second), None
+                        )
                     )
                     await waiting(1)
                     save = asyncio.create_task(
-                        store.save(changed, None, discovered_url=second.url)
+                        store.save_article(
+                            changed, None, discovered_url=second.discovered_url
+                        )
                     )
                     await waiting(2)
                     await barrier.commit()
@@ -324,12 +341,16 @@ def test_store_reuses_a_database_session_across_calls(database: str) -> None:
 
     async def run() -> None:
         async with storing(database) as store:
-            response = FetchedFeed(FEED, b"", 200, "v1", None)
-            await store.discover(FEED, response, (ITEM,), None)
-            assert await store.validators(FEED) == ("v1", None)
-            assert await store.save(ARTICLE, None, discovered_url=ITEM.url)
-            await store.not_modified(FEED, FetchedFeed(FEED, b"", 304, "v2", None))
-            assert await store.validators(FEED) == ("v2", None)
+            response = FetchResponse(FEED, b"", 200, "v1", None)
+            await store.record_discoveries(FEED, response, (ITEM,), None)
+            assert await store.load_feed_validators(FEED) == ("v1", None)
+            assert await store.save_article(
+                ARTICLE, None, discovered_url=ITEM.discovered_url
+            )
+            await store.update_feed_validators(
+                FEED, FetchResponse(FEED, b"", 304, "v2", None)
+            )
+            assert await store.load_feed_validators(FEED) == ("v2", None)
             with psycopg.connect(database) as connection:
                 assert connection.execute(
                     "SELECT count(*), count(DISTINCT backend_pid) FROM connection_audit"

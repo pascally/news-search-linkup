@@ -90,7 +90,7 @@ class Telemetry:
         )
 
     @contextmanager
-    def consume(
+    def job_span(
         self,
         task: str,
         source: str | None,
@@ -132,14 +132,14 @@ class Telemetry:
         TraceContextTextMapPropagator().inject(carrier)
         return carrier.get("traceparent")
 
-    def article_outcome(self, outcome: str) -> None:
+    def record_article_outcome(self, outcome: str) -> None:
         self.articles.add(1, {"outcome": outcome})
 
-    def indexed(self, first_seen: datetime, now: datetime) -> None:
-        self.article_outcome("indexed")
+    def record_article_indexed(self, first_seen: datetime, now: datetime) -> None:
+        self.record_article_outcome("indexed")
         self.freshness.record(max(0, (now - first_seen).total_seconds()))
 
-    def failure(
+    def record_job_failure(
         self,
         task: str,
         source: str | None,
@@ -153,8 +153,8 @@ class Telemetry:
             self.retries.add(1, {"task": task})
         else:
             self.dead_letters.add(1, {"task": task})
-            if task in {"fetch", "index"}:
-                self.article_outcome("failed")
+            if task in {"ingest_article", "index_article"}:
+                self.record_article_outcome("failed")
         description = task if source is None else f"{task} {source}"
         logging.getLogger("news_search.ingest").log(
             logging.WARNING if will_retry else logging.ERROR,

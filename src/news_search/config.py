@@ -15,7 +15,7 @@ LOG_LEVELS = ("DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL")
 class Config:
     log_level: str
     fetch_user_agent: str
-    fetch: FetchLimits
+    fetch_limits: FetchLimits
     extract_concurrency: int
     database_url: str
     search_database_url: str
@@ -36,7 +36,7 @@ class Config:
 
 
 def describe_config(config: Config) -> dict[str, str | int | float]:
-    limits = config.fetch
+    limits = config.fetch_limits
     return {
         "NEWS_LOG_LEVEL": config.log_level,
         "NEWS_EXTRACT_CONCURRENCY": config.extract_concurrency,
@@ -215,7 +215,7 @@ def load_config(env: Mapping[str, str]) -> Config:
         model_dir=Path(env.get("NEWS_MODEL_DIR", "models/minilm")),
         embed_concurrency=_integer(env, "NEWS_EMBED_CONCURRENCY", 1),
         embed_threads=_integer(env, "NEWS_EMBED_THREADS", 1),
-        fetch=FetchLimits(
+        fetch_limits=FetchLimits(
             per_site=_integer(env, "NEWS_FETCH_PER_SITE", defaults.per_site),
             total=_integer(env, "NEWS_FETCH_TOTAL", defaults.total),
             timeout_seconds=_number(

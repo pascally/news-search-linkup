@@ -34,11 +34,11 @@ def test_protego_applies_user_agent_longest_match_and_wildcards(
         async with fetching(handler) as (fetcher, _, calls):
             if allowed:
                 assert (
-                    await fetcher.fetch("https://example.test" + path)
+                    await fetcher.fetch_page("https://example.test" + path)
                 ).content == PAGE
             else:
                 with pytest.raises(FetchError, match="robots"):
-                    await fetcher.fetch("https://example.test" + path)
+                    await fetcher.fetch_page("https://example.test" + path)
                 assert len(calls) == 1
 
     asyncio.run(scenario())
@@ -53,7 +53,7 @@ def test_invalid_redirect_is_reported_as_a_fetch_failure() -> None:
     async def scenario() -> None:
         async with fetching(handler) as (fetcher, _, _):
             with pytest.raises(FetchError, match="URL"):
-                await fetcher.fetch("https://example.test/article")
+                await fetcher.fetch_page("https://example.test/article")
 
     asyncio.run(scenario())
 
@@ -67,7 +67,7 @@ def test_robots_network_failure_warns_and_never_fetches_article(
     async def scenario() -> None:
         async with fetching(handler) as (fetcher, _, calls):
             with pytest.raises(FetchError, match="robots"):
-                await fetcher.fetch("https://example.test/article")
+                await fetcher.fetch_page("https://example.test/article")
         assert [url for url, _ in calls] == ["https://example.test/robots.txt"]
         assert len(caplog.records) == 1
         assert "example.test" in caplog.text
@@ -84,8 +84,8 @@ def test_longer_crawl_delay_spaces_robots_and_articles() -> None:
 
     async def scenario() -> None:
         async with fetching(handler) as (fetcher, _, calls):
-            await fetcher.fetch("https://example.test/one")
-            await fetcher.fetch("https://example.test/two")
+            await fetcher.fetch_page("https://example.test/one")
+            await fetcher.fetch_page("https://example.test/two")
         assert [time for _, time in calls] == [0, 3, 6]
 
     asyncio.run(scenario())
@@ -95,11 +95,11 @@ def test_robots_cache_is_reused_and_refreshed_after_expiry() -> None:
     async def scenario() -> None:
         limits = replace(FetchLimits(), robots_cache_seconds=5)
         async with fetching(limits=limits) as (fetcher, clock, calls):
-            await fetcher.fetch("https://example.test/one")
-            await fetcher.fetch("https://example.test/two")
+            await fetcher.fetch_page("https://example.test/one")
+            await fetcher.fetch_page("https://example.test/two")
             assert sum(url.endswith("/robots.txt") for url, _ in calls) == 1
             clock.advance(5)
-            await fetcher.fetch("https://example.test/three")
+            await fetcher.fetch_page("https://example.test/three")
         assert sum(url.endswith("/robots.txt") for url, _ in calls) == 2
 
     asyncio.run(scenario())
@@ -126,9 +126,9 @@ def test_rules_expiring_during_cooldown_are_refreshed_before_article() -> None:
             handler, limits=replace(FetchLimits(), robots_cache_seconds=2)
         ) as (fetcher, _, calls):
             with pytest.raises(FetchError):
-                await fetcher.fetch("https://example.test/busy")
+                await fetcher.fetch_page("https://example.test/busy")
             with pytest.raises(FetchError, match="robots"):
-                await fetcher.fetch("https://example.test/next")
+                await fetcher.fetch_page("https://example.test/next")
         assert robot_calls == 2
         assert not any(url.endswith("/next") for url, _ in calls)
 
@@ -144,7 +144,7 @@ def test_impossible_cache_lifetime_and_spacing_fail_instead_of_refreshing_foreve
         ) as (fetcher, _, calls):
             with pytest.raises(FetchError, match="cache"):
                 async with asyncio.timeout(0.1):
-                    await fetcher.fetch("https://example.test/article")
+                    await fetcher.fetch_page("https://example.test/article")
         assert len(calls) == 1
 
     asyncio.run(scenario())
@@ -177,7 +177,7 @@ def test_robots_work_does_not_extend_cache_freshness(
         ) as (fetcher, _, calls):
             with pytest.raises(FetchError, match="cache"):
                 async with asyncio.timeout(0.1):
-                    await fetcher.fetch("https://example.test/article")
+                    await fetcher.fetch_page("https://example.test/article")
         assert len(calls) == 1
 
     asyncio.run(scenario())
@@ -220,12 +220,14 @@ def test_slow_robots_work_does_not_block_another_site(
 
     async def scenario() -> None:
         async with fetching(handler) as (fetcher, _, _):
-            slow = asyncio.create_task(fetcher.fetch("https://slow.test/held/article"))
+            slow = asyncio.create_task(
+                fetcher.fetch_page("https://slow.test/held/article")
+            )
             try:
                 assert await asyncio.to_thread(entered.wait, 0.5)
                 assert not slow.done()
                 healthy = await asyncio.wait_for(
-                    fetcher.fetch("https://healthy.test/article"), 0.25
+                    fetcher.fetch_page("https://healthy.test/article"), 0.25
                 )
                 assert healthy.content == PAGE
             finally:
@@ -265,14 +267,16 @@ def test_cancelled_robots_work_keeps_its_cpu_slot_until_the_thread_exits(
             _,
             _,
         ):
-            slow = asyncio.create_task(fetcher.fetch("https://slow.test/held/article"))
+            slow = asyncio.create_task(
+                fetcher.fetch_page("https://slow.test/held/article")
+            )
             try:
                 assert await asyncio.to_thread(first_entered.wait, 0.5)
                 slow.cancel()
                 await asyncio.sleep(0)
                 slow.cancel()
                 healthy = asyncio.create_task(
-                    fetcher.fetch("https://other.test/article")
+                    fetcher.fetch_page("https://other.test/article")
                 )
                 assert not await asyncio.to_thread(second_entered.wait, 0.05)
                 assert not slow.done()
@@ -302,9 +306,9 @@ def test_robots_cache_is_separate_for_scheme_host_and_port() -> None:
                 "https://example.test:444/article",
             ]:
                 with pytest.raises(FetchError, match="robots"):
-                    await fetcher.fetch(url)
+                    await fetcher.fetch_page(url)
             for url in ["https://example.test/article", "https://other.test/article"]:
-                assert (await fetcher.fetch(url)).content == PAGE
+                assert (await fetcher.fetch_page(url)).content == PAGE
         assert sum("/robots.txt" in url for url, _ in calls) == 4
 
     asyncio.run(scenario())
@@ -325,11 +329,11 @@ def test_missing_robots_allows_but_failed_robots_blocks(
         async with fetching(handler) as (fetcher, _, calls):
             if allowed:
                 assert (
-                    await fetcher.fetch("https://example.test/article")
+                    await fetcher.fetch_page("https://example.test/article")
                 ).content == PAGE
             else:
                 with pytest.raises(FetchError, match="robots"):
-                    await fetcher.fetch("https://example.test/article")
+                    await fetcher.fetch_page("https://example.test/article")
                 assert len(calls) == 1
 
     asyncio.run(scenario())
@@ -347,7 +351,7 @@ def test_article_redirect_checks_destination_robots_before_sending() -> None:
     async def scenario() -> None:
         async with fetching(handler) as (fetcher, _, calls):
             with pytest.raises(FetchError, match="robots"):
-                await fetcher.fetch("https://example.test/start")
+                await fetcher.fetch_page("https://example.test/start")
         assert [url for url, _ in calls] == [
             "https://example.test/robots.txt",
             "https://example.test/start",
@@ -380,10 +384,10 @@ def test_retry_after_seconds_dates_and_cap(
         limits = replace(FetchLimits(), max_retry_after_seconds=maximum)
         async with fetching(handler, limits=limits) as (fetcher, _, calls):
             with pytest.raises(FetchError) as error:
-                await fetcher.fetch("https://example.test/busy")
+                await fetcher.fetch_page("https://example.test/busy")
             if header == "bad":
                 assert "invalid Retry-After" in str(error.value)
-            await fetcher.fetch("https://example.test/next")
+            await fetcher.fetch_page("https://example.test/next")
         article_calls = [
             (url, time) for url, time in calls if not url.endswith("/robots.txt")
         ]
@@ -406,8 +410,8 @@ def test_cooldown_includes_robots_refresh_and_redirect_hops() -> None:
             handler, limits=replace(FetchLimits(), robots_cache_seconds=2)
         ) as (fetcher, _, calls):
             with pytest.raises(FetchError):
-                await fetcher.fetch("https://example.test/busy")
-            await fetcher.fetch("https://other.test/start")
+                await fetcher.fetch_page("https://example.test/busy")
+            await fetcher.fetch_page("https://other.test/start")
         site_calls = [
             (url, time)
             for url, time in calls
@@ -438,8 +442,8 @@ def test_cooldown_from_a_robots_response_blocks_all_requests() -> None:
     async def scenario() -> None:
         async with fetching(handler) as (fetcher, _, calls):
             with pytest.raises(FetchError):
-                await fetcher.fetch("https://example.test/one")
-            await fetcher.fetch("https://example.test/two")
+                await fetcher.fetch_page("https://example.test/one")
+            await fetcher.fetch_page("https://example.test/two")
         assert [time for _, time in calls] == [0, 4, 5]
 
     asyncio.run(scenario())
@@ -485,13 +489,17 @@ def test_paused_site_does_not_hold_a_global_slot(
         async with fetching(
             handler, clock=clock, limits=replace(FetchLimits(), total=1)
         ) as (fetcher, _, calls):
-            first = asyncio.create_task(fetcher.fetch("https://example.test/busy"))
+            first = asyncio.create_task(fetcher.fetch_page("https://example.test/busy"))
             await asyncio.wait_for(clock.sleep_started.wait(), 1)
             clock.advance(1)
             with pytest.raises(FetchError):
                 await first
-            paused = asyncio.create_task(fetcher.fetch("https://example.test/next"))
-            healthy = asyncio.create_task(fetcher.fetch("https://other.test/article"))
+            paused = asyncio.create_task(
+                fetcher.fetch_page("https://example.test/next")
+            )
+            healthy = asyncio.create_task(
+                fetcher.fetch_page("https://other.test/article")
+            )
             await asyncio.wait_for(robots_received.wait(), 1)
             clock.advance(1)
             try:
@@ -539,7 +547,7 @@ def test_concurrent_requests_stay_within_host_and_total_limits() -> None:
             handler, limits=replace(FetchLimits(), per_site=1, total=2)
         ) as (fetcher, _, _):
             tasks = [
-                asyncio.create_task(fetcher.fetch(f"https://{host}.test/{number}"))
+                asyncio.create_task(fetcher.fetch_page(f"https://{host}.test/{number}"))
                 for host in ["one", "two", "three"]
                 for number in range(3)
             ]
@@ -571,11 +579,15 @@ def test_cancellation_releases_capacity() -> None:
             _,
             _,
         ):
-            blocked = asyncio.create_task(fetcher.fetch("https://example.test/blocked"))
+            blocked = asyncio.create_task(
+                fetcher.fetch_page("https://example.test/blocked")
+            )
             await started.wait()
             blocked.cancel()
             with pytest.raises(asyncio.CancelledError):
                 await blocked
-            assert (await fetcher.fetch("https://other.test/article")).content == PAGE
+            assert (
+                await fetcher.fetch_page("https://other.test/article")
+            ).content == PAGE
 
     asyncio.run(scenario())

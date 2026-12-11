@@ -27,7 +27,7 @@ HNSW_EF_SEARCH = 800
 
 
 @asynccontextmanager
-async def search_index(
+async def open_search_index(
     config: Config, *, ef_search: int = HNSW_EF_SEARCH
 ) -> AsyncIterator[PostgresIndex]:
     await require_schema(config.search_database_url, config.db_timeout_seconds)
@@ -53,7 +53,7 @@ async def search_index(
 
 
 async def check_search(config: Config) -> None:
-    async with search_index(config):
+    async with open_search_index(config):
         await asyncio.to_thread(check_assets, config.model_dir)
 
 
@@ -70,7 +70,7 @@ async def open_search(
         export_seconds=config.telemetry_export_seconds,
         service_name=service_name,
     ) as telemetry:
-        async with search_index(config) as index:
+        async with open_search_index(config) as index:
             embedder = await asyncio.to_thread(
                 build_embedder,
                 config.model_dir,
