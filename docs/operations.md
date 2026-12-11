@@ -227,6 +227,19 @@ In the pinned LGTM 0.42.0 bundle, Grafana 13.3.2 calls span links **References**
 
 Use default ports and `NEWS_FEED_URLS=http://fixtures:8000/feed NEWS_TELEMETRY_EXPORT_SECONDS=1 docker compose --profile fixtures up -d --wait --build`. The extra fixture service serves saved feed and page responses on the Docker network. It makes no publisher requests. Then run `make check-integration` and `make check-stack`.
 
+To keep existing local volumes, use the separate `news-naming-check` project and alternate ports. These commands create or reuse only that project's data.
+
+```bash
+export COMPOSE_PROJECT_NAME=news-naming-check
+export NEWS_DB_PORT=55438 NEWS_API_PORT=58008 NEWS_GRAFANA_PORT=53008 NEWS_OTLP_PORT=54318
+export NEWS_FEED_URLS=http://fixtures:8000/feed NEWS_TELEMETRY_EXPORT_SECONDS=1
+export NEWS_TEST_DATABASE_URL=postgresql://news:news@127.0.0.1:55438/news
+export NEWS_TEST_OTLP_ENDPOINT=http://127.0.0.1:54318 NEWS_TEST_GRAFANA_URL=http://127.0.0.1:53008
+docker compose --env-file /dev/null --profile fixtures up -d --wait --build
+make check-integration
+make check-stack
+```
+
 `make check-stack` runs three normal, three SIGKILL and three SIGTERM replays with telemetry enabled. It samples `anon` from each container's `memory.stat`, including the replay worker's children and health checks. It checks the CPU quota, memory caps, expected article URLs and hashes, indexing jobs, and article, pending-job and trace persistence after restarting Postgres and LGTM. Its JSON report defaults to the system temporary directory. These small-corpus checks do not establish throughput, freshness or final scale targets.
 
 
