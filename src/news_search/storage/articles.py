@@ -36,7 +36,7 @@ class Store:
             await connection.execute(
                 "UPDATE articles SET embedding = NULL, embedding_model = NULL, embedding_dimension = NULL"
             )
-        last, total = 0, 0
+        last_article_id, queued_count = 0, 0
         while True:
             async with self.pool.connection() as connection:
                 rows = cast(
@@ -44,18 +44,18 @@ class Store:
                     await (
                         await connection.execute(
                             "SELECT id, content_hash FROM articles WHERE id > %s ORDER BY id LIMIT 256",
-                            (last,),
+                            (last_article_id,),
                         )
                     ).fetchall(),
                 )
                 if len(rows) == 0:
-                    return total
+                    return queued_count
                 for article_id, expected_hash in rows:
                     await self.queue.enqueue_article_indexing(
                         connection, article_id, expected_hash, traceparent
                     )
-                last, _ = rows[-1]
-                total += len(rows)
+                last_article_id, _ = rows[-1]
+                queued_count += len(rows)
 
     async def load_feed_validators(
         self, feed_url: str
