@@ -9,7 +9,7 @@ depends_on = "procrastinate_0024"
 def upgrade() -> None:
     op.execute("""
         UPDATE procrastinate_jobs SET priority = 1
-        WHERE queue_name = 'article_indexing' AND task_name = 'index_article' AND priority = 0
+        WHERE queue_name = 'index' AND task_name = 'index' AND priority = 0
           AND status IN ('todo', 'doing', 'failed')
     """)
 
@@ -17,6 +17,6 @@ def upgrade() -> None:
 def downgrade() -> None:
     op.execute("""
         UPDATE procrastinate_jobs SET priority = 0
-        WHERE queue_name = 'article_indexing' AND task_name = 'index_article' AND priority = 1
+        WHERE queue_name = 'index' AND task_name = 'index' AND priority = 1
           AND status IN ('todo', 'doing', 'failed')
     """)
